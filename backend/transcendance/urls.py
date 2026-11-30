@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 
@@ -7,6 +8,7 @@ from core.views import HealthView
 # API v1 routes. Each app adds its own `include('<app>.urls')` here.
 api_v1_patterns = [
     path('health/', HealthView.as_view(), name='health'),
+    path('', include('accounts.urls')),
 ]
 
 urlpatterns = [
@@ -22,3 +24,5 @@ if settings.DEBUG:
         path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
         path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='docs'),
     ]
+    # Uploaded files, dev only: in production nginx serves them (SPEC_TECH §6).
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
