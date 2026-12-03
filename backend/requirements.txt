@@ -12,3 +12,4 @@ psycopg2-binary>=2.9,<3.0           # PostgreSQL driver
 # --- WEBSOCKETS ---
 channels[daphne]>=4.2,<5.0          # Django Channels + Daphne server
 channels_redis>=4.2,<5.0            # Redis channel layer for real-time broadcasting
+redis>=5.0,<9.0                     # Redis client (online presence, realtime/presence.py)

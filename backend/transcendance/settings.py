@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     'social',
     'posts',
     'moderation',
+    'realtime',
 ]
 
 # Must be set before the very first migration: changing it later is painful.
@@ -199,12 +200,16 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# Django Channels Configuration using Redis
+
+# --- REALTIME ---
+# Redis carries the Channels layer (messages between workers) and the online presence.
+REDIS_URL = os.environ.get('REDIS_URL') or 'redis://redis:6379/0'
+
 CHANNEL_LAYERS = {
     'default': {
         'BACKEND': 'channels_redis.core.RedisChannelLayer',
         'CONFIG': {
-            'hosts': [('redis', 6379)],
+            'hosts': [REDIS_URL],
         },
     },
 }

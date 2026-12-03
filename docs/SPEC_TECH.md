@@ -155,12 +155,65 @@ Une **seule origine** (même domaine pour le front, l'API et le WebSocket) : pas
 
 ### 9. Temps réel
 
-> À compléter par le responsable WebSocket.
+> Responsable : arocca. Contrat des événements : [`docs/ws-events.md`](ws-events.md). Code : `backend/realtime/`.
 
-- Consumers Channels et groupes (`user_<id>`, `conversation_<id>`).
-- Gestion de la présence (compteur de connexions par user dans Redis).
-- Fermeture des sockets au bannissement et à la déconnexion.
-- `docs/ws-events.md`.
+#### 9.1 Organisation de l'app `realtime`
+
+| Fichier | Rôle |
+|---|---|
+| `routing.py` | Route unique `ws/` |
+| `consumer.py` | Consumer : authentification, groupes, `ping`, présence, révocation |
+| `events.py` | Types d'événements, codes de fermeture, noms de groupes, `send_to_users()` |
+| `presence.py` | Statut en ligne dans Redis, amis, `presence.update` |
+| `sessions.py` | Fermeture des sockets (`session.revoked`) |
+| `notifications.py` | Construction et envoi de `notif.new` |
+| `handlers.py` | Règles « que pousser quand X arrive » (follow, post, like…) |
+| `signals.py` | Branche `handlers.py` et `sessions.py` sur les modèles des autres apps |
+| `visibility.py` | Règles de visibilité utilisées en attendant le moteur commun (§5) |
+
+#### 9.2 Groupes Channels
+
+| Groupe | Contient | Sert à |
+|---|---|---|
+| `user_<id>` | toutes les connexions d'un user (tous onglets, tous appareils) | notifications, présence, fil, ban, suppression de compte |
+| `session_<clé>` | les connexions ouvertes avec une session Django | fermer seulement les sockets de l'appareil qui se déconnecte (AUTH-03) |
+| `conversation_<id>` | *à venir* | messages privés, « en train d'écrire » |
+
+#### 9.3 Présence (ACC-07)
+
+- Un **sorted set Redis par user** (`ws:presence:user:<id>`) : un membre par connexion, avec sa date d'expiration comme score. On compte bien les connexions par user, et une connexion perdue sans `disconnect()` (worker tué) expire seule.
+- Le client envoie `ping` toutes les 30 s ; une connexion sans ping depuis 120 s n'est plus comptée. Un ping après expiration la ré-enregistre (onglet sorti de veille).
+- Chaque opération (purge, ajout/retrait, comptage) est une transaction Redis `MULTI` : deux onglets qui se ferment en même temps ne produisent qu'un seul passage hors ligne (`GR7`).
+- `presence.update` n'est envoyé qu'aux transitions 0 ↔ 1 connexion, aux **amis** seulement. `User.last_seen` est mis à jour au passage hors ligne.
+- Pour l'API REST : `realtime.presence.get_online_user_ids_sync(ids)` remplit `is_online` dans les serializers (une seule requête Redis pour toute une liste). Si Redis est indisponible, tout le monde apparaît hors ligne au lieu d'une erreur 500.
+
+#### 9.4 Fermeture des sockets
+
+| Cas | Détection | Connexions fermées | Code |
+|---|---|---|---|
+| Déconnexion (AUTH-03) | signal `user_logged_out` | celles de la session | 4001 |
+| Bannissement (ADM-04) | `User.save()` avec `is_banned` qui passe à `True` | toutes celles du user | 4003 |
+| Suppression de compte (ACC-09, ADM-05) | signal `post_delete` de `User` | toutes celles du user | 4001 |
+
+`queryset.update()` n'envoie pas de signal : un service qui bannit avec `update()` doit appeler `realtime.sessions.revoke_user_sockets(user_id, RevokeReason.BANNED)`.
+
+#### 9.5 Pousser un événement depuis le code REST
+
+- Les événements sont produits **automatiquement** par les signaux `post_save` des modèles `Follow`, `Post`, `Mention`, `Like`, `Repost` et `User` : le code REST n'a rien à appeler.
+- Tout part **après le commit** (`transaction.on_commit`) : un rollback n'envoie rien.
+- Une erreur côté temps réel (Redis indisponible…) est journalisée, mais ne fait **jamais** échouer la requête REST.
+- `bulk_create()`, `update()` et `delete()` sur un queryset n'envoient pas de signaux. Pour un événement dans ce cas, appeler la fonction de `realtime.handlers` correspondante, ou `realtime.events.send_to_users(user_ids, type, data)`.
+
+#### 9.6 Sécurité
+
+- Authentification par le cookie de session (pas de token dans l'URL).
+- `AllowedHostsOriginValidator` : le handshake est refusé si l'`Origin` ne correspond pas à `DJANGO_ALLOWED_HOSTS` (protection contre le cross-site WebSocket hijacking).
+- Le client ne peut envoyer que `ping` : aucune action métier ne passe par le WebSocket, donc pas de deuxième couche de permissions à maintenir.
+- Les règles de visibilité (§3 de la spec fonctionnelle) filtrent les destinataires : pas de notification de mention ou de réponse pour un post qu'on ne peut pas voir, likes et republications selon leur visibilité.
+
+#### 9.7 Tests
+
+`backend/realtime/tests/` : consumer de bout en bout (`WebsocketCommunicator`, channel layer en mémoire), présence (`fakeredis`), et événements déclenchés par les modèles. `docker compose exec backend pytest realtime`.
 
 ### 10. DevOps / sécurité
 

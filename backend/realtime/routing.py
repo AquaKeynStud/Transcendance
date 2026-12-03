@@ -1,7 +1,8 @@
 from django.urls import path
 
-from . import consumers
+from .consumer import RealtimeConsumer
 
+# Une seule connexion par onglet (SPEC_TECH §4) : wss://<domaine>/ws/
 websocket_urlpatterns = [
-    path('ws/ping/', consumers.BaseWebsocketConsumer.as_asgi()),
+    path('ws/', RealtimeConsumer.as_asgi()),
 ]
