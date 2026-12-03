@@ -404,9 +404,9 @@ function ComposerDialog({ options, onDone }: { options: ComposerOptions; onDone:
                     />
                   )}
                   {it.progress < 100 && !it.failed && (
-                    <span className="bg-black/35 absolute inset-0" />
+                    <span className="absolute inset-0 bg-black/35" />
                   )}
-                  <span className="bg-black/55 absolute bottom-1.5 left-1.5 rounded-[4px] px-1.5 py-px text-[10px] font-bold text-white">
+                  <span className="absolute bottom-1.5 left-1.5 rounded-[4px] bg-black/55 px-1.5 py-px text-[10px] font-bold text-white">
                     {it.type === 'video'
                       ? `Vidéo ${it.duration !== null ? fmtDuration(it.duration) : ''}`
                       : it.type === 'gif'
@@ -424,7 +424,7 @@ function ComposerDialog({ options, onDone }: { options: ComposerOptions; onDone:
                     type="button"
                     aria-label={`Retirer ${it.name}`}
                     onClick={() => removeItem(it)}
-                    className="bg-black/60 hover:bg-black/80 absolute top-1.5 right-1.5 grid size-[26px] place-items-center rounded-full text-white"
+                    className="absolute top-1.5 right-1.5 grid size-[26px] place-items-center rounded-full bg-black/60 text-white hover:bg-black/80"
                   >
                     <X aria-hidden size={14} strokeWidth={2.4} />
                   </button>

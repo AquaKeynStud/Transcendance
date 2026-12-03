@@ -121,7 +121,7 @@ export function AvatarCrop({
           if (d) setV((p) => p && clamp({ ...p, x: e.clientX - d.x, y: e.clientY - d.y }));
         }}
         onPointerUp={() => (drag.current = null)}
-        className="bg-black relative mx-auto aspect-square w-full max-w-[352px] cursor-grab touch-none overflow-hidden rounded-sm select-none active:cursor-grabbing"
+        className="relative mx-auto aspect-square w-full max-w-[352px] cursor-grab touch-none overflow-hidden rounded-sm bg-black select-none active:cursor-grabbing"
       >
         <img
           ref={img}
