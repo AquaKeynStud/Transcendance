@@ -13,3 +13,7 @@ from .settings import *  # noqa: E402, F403
 
 # Hashing passwords properly is slow on purpose; tests don't need that.
 PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
+
+# No Redis during tests: the channel layer lives in memory, presence uses fakeredis
+# (see realtime/tests/conftest.py).
+CHANNEL_LAYERS = {'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer'}}
