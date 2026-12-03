@@ -1,6 +1,10 @@
 from django.contrib.auth import password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
+
+from social.models import Follow
+from social.selectors import can_see_content, friends_of
 
 from .models import User, username_validator
 
@@ -66,15 +70,36 @@ class LoginSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, trim_whitespace=False)
 
 
-class PublicProfileSerializer(serializers.ModelSerializer):
+class RelationSerializer(serializers.ModelSerializer):
+    """
+    Base of the serializers that show an account to another one. The values come
+    from `social.selectors.with_relation()`.
+    """
+
+    relation = serializers.SerializerMethodField()
+    follows_me = serializers.BooleanField(read_only=True)
+
+    @extend_schema_field(serializers.ChoiceField(choices=['none', 'following', 'requested']))
+    def get_relation(self, user):
+        """What the viewer is to this user: not following, following, or waiting for an answer."""
+        return {
+            Follow.Status.ACCEPTED: 'following',
+            Follow.Status.PENDING: 'requested',
+        }.get(user.viewer_follow_status, 'none')
+
+
+class PublicProfileSerializer(RelationSerializer):
     """
     Profile header (ACC-01), visible to everyone, visitors included, even for a
-    private account (SPEC_FONC §3.1). The counters come from `annotate()` in the view.
+    private account (SPEC_FONC §3.1). Needs a user from `accounts.selectors.get_profile()`
+    and the `viewer` in the context.
     """
 
     post_count = serializers.IntegerField(read_only=True)
     follower_count = serializers.IntegerField(read_only=True)
     following_count = serializers.IntegerField(read_only=True)
+    friend_count = serializers.SerializerMethodField()
+    can_see_content = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -88,8 +113,19 @@ class PublicProfileSerializer(serializers.ModelSerializer):
             'post_count',
             'follower_count',
             'following_count',
+            'friend_count',
+            'relation',
+            'follows_me',
+            'can_see_content',
         ]
         read_only_fields = fields
+
+    def get_friend_count(self, user) -> int:
+        return friends_of(user, self.context['viewer']).count()
+
+    def get_can_see_content(self, user) -> bool:
+        """False: the front shows "this account is private" instead of the tabs."""
+        return can_see_content(self.context['viewer'], user)
 
 
 class EmailChangeSerializer(serializers.Serializer):
