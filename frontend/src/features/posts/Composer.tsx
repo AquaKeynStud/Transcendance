@@ -12,7 +12,7 @@ import { cx } from '@/lib/cx';
 import { duration as fmtDuration, megabytes } from '@/lib/format';
 import { useMe } from '@/lib/session';
 import type { FeedItem, Media, Post } from '@/lib/types';
-import { refreshMyLists, updatePost } from '@/features/posts/api';
+import { afterReply, refreshMyLists, updatePost } from '@/features/posts/api';
 import { ComposerContext, type ComposerOptions } from '@/features/posts/composer-context';
 
 /** MEDIA-01 : types acceptés et taille maximale en Mo. */
@@ -89,6 +89,7 @@ function ComposerDialog({ options, onDone }: { options: ComposerOptions; onDone:
   const toast = useToast();
   const confirm = useConfirm();
   const edit = options.mode === 'edit' ? options.post : null;
+  const parent = options.mode === 'reply' ? options.parent : null;
 
   const initialMedia = useMemo<Item[]>(
     () =>
@@ -106,7 +107,7 @@ function ComposerDialog({ options, onDone }: { options: ComposerOptions; onDone:
     [edit],
   );
   const [title, setTitle] = useState(
-    edit?.title ?? (options.mode !== 'edit' ? (options.title ?? '') : ''),
+    edit?.title ?? (options.mode === 'new' || !options.mode ? (options.title ?? '') : ''),
   );
   const [body, setBody] = useState(
     edit?.content ?? (options.mode !== 'edit' ? (options.content ?? '') : ''),
@@ -119,7 +120,8 @@ function ComposerDialog({ options, onDone }: { options: ComposerOptions; onDone:
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const seq = useRef(0);
 
-  const isReply = edit !== null && edit.title === null;
+  // Une réponse n'a pas de titre, et contient au moins du texte ou un média (POST-03).
+  const isReply = !!parent || (edit !== null && edit.title === null);
   const t = title.trim().length;
   const titleOk = isReply || t >= TITLE_MIN;
   const uploading = items.some((i) => i.progress < 100 && !i.failed);
@@ -130,8 +132,9 @@ function ComposerDialog({ options, onDone }: { options: ComposerOptions; onDone:
     body !== edit.content ||
     items.length !== edit.media.length;
   const failed = items.some((i) => i.failed);
+  const notEmpty = !isReply || !!body.trim() || items.length > 0;
   const canSubmit =
-    titleOk && body.length <= BODY_MAX && !uploading && !failed && changed && !sending;
+    titleOk && notEmpty && body.length <= BODY_MAX && !uploading && !failed && changed && !sending;
   const dirty = edit ? changed : !!(title.trim() || body.trim() || items.length);
 
   // Textarea qui grandit avec le texte (320 px au plus)
@@ -142,7 +145,7 @@ function ComposerDialog({ options, onDone }: { options: ComposerOptions; onDone:
     b.style.height = `${Math.min(b.scrollHeight, 320)}px`;
   }, [body]);
 
-  // Ouverture depuis la rédaction rapide avec « Ajouter des médias »
+  // Ouverture depuis la rédaction rapide ou le champ de commentaire avec « Ajouter des médias »
   useEffect(() => {
     if (options.mode !== 'edit' && options.pickFiles) fileInput.current?.click();
   }, [options]);
@@ -253,10 +256,16 @@ function ComposerDialog({ options, onDone }: { options: ComposerOptions; onDone:
   const close = async () => {
     if (dirty) {
       const ok = await confirm({
-        title: edit ? 'Abandonner les modifications ?' : 'Abandonner ce post ?',
+        title: edit
+          ? 'Abandonner les modifications ?'
+          : parent
+            ? 'Abandonner cette réponse ?'
+            : 'Abandonner ce post ?',
         text: edit
           ? 'Le post restera tel qu’il était.'
-          : 'Le titre, le texte et les médias ne seront pas gardés.',
+          : parent
+            ? 'Le texte et les médias ne seront pas gardés.'
+            : 'Le titre, le texte et les médias ne seront pas gardés.',
         ok: 'Abandonner',
         cancel: 'Continuer',
         danger: true,
@@ -282,7 +291,14 @@ function ComposerDialog({ options, onDone }: { options: ComposerOptions; onDone:
           },
         });
         updatePost(qc, post.id, () => post);
-        toast('Post modifié');
+        toast(isReply ? 'Réponse modifiée' : 'Post modifié');
+      } else if (parent) {
+        await api<FeedItem>('/posts', {
+          method: 'POST',
+          body: { parent_id: parent.id, content: body.trim(), media_ids },
+        });
+        afterReply(qc, parent.id, me.username);
+        toast('Réponse publiée');
       } else {
         await api<FeedItem>('/posts', {
           method: 'POST',
@@ -322,7 +338,15 @@ function ComposerDialog({ options, onDone }: { options: ComposerOptions; onDone:
     <Modal
       open
       onClose={() => void close()}
-      title={edit ? 'Modifier le post' : 'Nouveau post'}
+      title={
+        edit
+          ? isReply
+            ? 'Modifier la réponse'
+            : 'Modifier le post'
+          : parent
+            ? `Répondre à ${parent.author ? `@${parent.author.username}` : 'ce post'}`
+            : 'Nouveau post'
+      }
       size="lg"
     >
       <div className="flex gap-3">
@@ -368,8 +392,12 @@ function ComposerDialog({ options, onDone }: { options: ComposerOptions; onDone:
             <span id="cp-help" className={cx(help && 'text-danger')}>
               {help ??
                 (edit
-                  ? 'En modification, on peut changer le titre et le texte, et retirer des médias.'
-                  : 'Titre obligatoire : 3 à 120 caractères.')}
+                  ? isReply
+                    ? 'En modification, on peut changer le texte et retirer des médias.'
+                    : 'En modification, on peut changer le titre et le texte, et retirer des médias.'
+                  : parent
+                    ? 'Du texte, des médias, ou les deux.'
+                    : 'Titre obligatoire : 3 à 120 caractères.')}
             </span>
             {title.length >= 100 && (
               <span className={cx('tabular-nums', title.length >= 115 && 'text-warning')}>
@@ -475,7 +503,7 @@ function ComposerDialog({ options, onDone }: { options: ComposerOptions; onDone:
                 loading={sending || uploading}
                 onClick={() => void submit()}
               >
-                {uploading ? 'Envoi…' : edit ? 'Enregistrer' : 'Publier'}
+                {uploading ? 'Envoi…' : edit ? 'Enregistrer' : parent ? 'Répondre' : 'Publier'}
               </Button>
             </div>
           </div>
