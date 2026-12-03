@@ -14,6 +14,7 @@ import {
   profile,
   profileTab,
   rel,
+  repliesOf,
   serialize,
   summary,
 } from '@/mocks/db';
@@ -259,32 +260,87 @@ export const handlers = [
     await wait();
     const v = viewer();
     if (!v) return notAuth();
-    const body = (await request.json()) as { title: string; content: string; media_ids: number[] };
-    const title = body.title.trim();
-    if (title.length < 3 || title.length > 120)
-      return err(400, 'validation_error', 'Titre invalide.', {
-        title: ['Le titre doit faire 3 à 120 caractères.'],
-      });
+    const body = (await request.json()) as {
+      title?: string;
+      content: string;
+      media_ids: number[];
+      parent_id?: number;
+    };
+    const content = body.content.trim();
+    const media = body.media_ids.map((m) => db.uploads.get(m)).filter((m): m is Media => !!m);
     if (body.content.length > 500)
       return err(400, 'validation_error', 'Texte trop long.', {
         content: ['500 caractères maximum.'],
       });
+    let title: string | null = null;
+    let parent: number | null = null;
+    if (body.parent_id !== undefined) {
+      // POST-03 : une réponse n'a pas de titre, et contient du texte ou un média.
+      const p = db.posts.get(body.parent_id);
+      if (!p || !canSeePost(v, p)) return notFound();
+      if (p.deleted) return err(409, 'post_deleted', 'On ne peut pas répondre à un post supprimé.');
+      if (!content && !media.length)
+        return err(400, 'validation_error', 'Réponse vide.', {
+          content: ['Écrivez un texte ou ajoutez un média.'],
+        });
+      parent = p.id;
+    } else {
+      title = (body.title ?? '').trim();
+      if (title.length < 3 || title.length > 120)
+        return err(400, 'validation_error', 'Titre invalide.', {
+          title: ['Le titre doit faire 3 à 120 caractères.'],
+        });
+    }
     const id = db.nextPostId++;
     db.posts.set(id, {
       id,
       author: v,
       title,
-      content: body.content.trim(),
-      media: body.media_ids.map((m) => db.uploads.get(m)).filter((m): m is Media => !!m),
-      parent: null,
+      content,
+      media,
+      parent,
       created_at: new Date().toISOString(),
       edited_at: null,
       deleted: null,
-      replies: 0,
       extra_likes: 0,
       extra_reposts: 0,
     });
     return HttpResponse.json(item(v, db.posts.get(id)!), { status: 201 });
+  }),
+  // POST-04 : le post, la chaîne de ses parents, ses réponses.
+  http.get(`${API}/posts/:id`, async ({ params }) => {
+    await wait();
+    const v = viewer();
+    const p = db.posts.get(Number(params.id));
+    if (!p) return notFound();
+    if (!canSeePost(v, p)) return err(403, 'private_account', 'Ce post est sur un compte privé.');
+    return HttpResponse.json(serialize(v, p));
+  }),
+  http.get(`${API}/posts/:id/ancestors`, async ({ params }) => {
+    await wait();
+    const v = viewer();
+    const p = db.posts.get(Number(params.id));
+    if (!p || !canSeePost(v, p)) return notFound();
+    // Du post d'origine au parent direct ; la chaîne s'arrête au premier parent invisible.
+    const chain = [];
+    for (let q = p.parent ? db.posts.get(p.parent) : undefined; q;) {
+      if (!canSeePost(v, q)) break;
+      chain.unshift(serialize(v, q));
+      q = q.parent ? db.posts.get(q.parent) : undefined;
+    }
+    return HttpResponse.json(chain);
+  }),
+  http.get(`${API}/posts/:id/replies`, async ({ params, request }) => {
+    await wait();
+    const v = viewer();
+    const p = db.posts.get(Number(params.id));
+    if (!p || !canSeePost(v, p)) return notFound();
+    return page(
+      request,
+      repliesOf(p.id)
+        .filter((r) => canSeePost(v, r))
+        .map((r) => serialize(v, r)),
+    );
   }),
   http.patch(`${API}/posts/:id`, async ({ params, request }) => {
     await wait();
