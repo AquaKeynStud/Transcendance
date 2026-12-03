@@ -8,6 +8,7 @@ import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
 import { SignupPage } from '@/features/auth/SignupPage';
 import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage';
 import { FeedPage } from '@/features/feed/FeedPage';
+import { PostPage } from '@/features/posts/PostPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { AccountSettings } from '@/features/settings/AccountSettings';
 import { PrivacySettings, SecuritySettings } from '@/features/settings/PrivacySecuritySettings';
@@ -51,7 +52,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'posts/:postId',
-        element: <Placeholder title="Fil de discussion" spec="POST-03, POST-04" sprint="S5" />,
+        element: <PostPage />,
       },
       {
         path: 'u/:username',
