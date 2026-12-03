@@ -31,8 +31,8 @@ _UNKNOWN = object()
 _INITIAL_ATTR = '_realtime_initial'
 TRACKED_FIELDS = {
     User: ('is_banned', 'role'),
-    Follow: ('status'),
-    Post: ('deleted_by_admin'),
+    Follow: ('status',),
+    Post: ('deleted_by_admin',),
 }
 
 
