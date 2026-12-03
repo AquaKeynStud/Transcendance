@@ -15,7 +15,7 @@ import {
   UserX,
   type LucideIcon,
 } from 'lucide-react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { Avatar, Badge, PrivateBadge } from '@/design-system/Avatar';
 import { Button, buttonClass, IconButton } from '@/design-system/Button';
 import { useToast } from '@/design-system/feedback';
@@ -26,9 +26,11 @@ import { Skeleton } from '@/design-system/Spinner';
 import { TabLinks } from '@/design-system/Tabs';
 import { ApiError } from '@/lib/api';
 import { fmtCount, monthYear, plural } from '@/lib/format';
+import { useLoginPrompt } from '@/lib/login-prompt';
 import { useMe } from '@/lib/session';
 import type { Profile, Visibility } from '@/lib/types';
 import { profileUrl } from '@/lib/urls';
+import { useStartConversation } from '@/features/dm/api';
 import { useProfileTab, type ProfileTab } from '@/features/posts/api';
 import { useComposer } from '@/features/posts/composer-context';
 import { PostList } from '@/features/posts/PostList';
@@ -51,6 +53,17 @@ const WHO: Record<Visibility, string> = {
 
 function Header({ p, me }: { p: Profile; me: boolean }) {
   const toast = useToast();
+  const { data: viewer } = useMe();
+  const loginPrompt = useLoginPrompt();
+  const navigate = useNavigate();
+  const start = useStartConversation();
+  const write = () =>
+    viewer
+      ? start.mutate(p.username, {
+          onSuccess: (c) => navigate(`/messages/${c.id}`),
+          onError: (e) => toast(e.message, { type: 'error' }),
+        })
+      : loginPrompt('message', p.display_name || `@${p.username}`);
   const friend = !me && p.relation === 'following' && p.follows_me;
   const pending = me && 'pending_requests_count' in p ? Number(p.pending_requests_count) : 0;
   const counts: [string, number, string][] = [
@@ -112,7 +125,8 @@ function Header({ p, me }: { p: Profile; me: boolean }) {
               <IconButton
                 label="Envoyer un message"
                 outline
-                onClick={() => toast('Les messages arrivent au S5.', { type: 'info' })}
+                disabled={start.isPending}
+                onClick={write}
               >
                 <Mail aria-hidden size={18} strokeWidth={1.8} />
               </IconButton>

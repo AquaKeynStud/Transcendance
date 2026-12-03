@@ -7,6 +7,7 @@ import { LoginPage } from '@/features/auth/LoginPage';
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
 import { SignupPage } from '@/features/auth/SignupPage';
 import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage';
+import { MessagesPage } from '@/features/dm/MessagesPage';
 import { FeedPage } from '@/features/feed/FeedPage';
 import { PostPage } from '@/features/posts/PostPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
@@ -74,7 +75,8 @@ export const router = createBrowserRouter([
           { path: 'requests', element: <RequestsPage /> },
           {
             path: 'messages/:conversationId?',
-            element: <Placeholder title="Messages" spec="DM-01 à 05" sprint="S5" />,
+            element: <MessagesPage />,
+            handle: { wide: true, fill: true } satisfies RouteHandle,
           },
           {
             path: 'notifications',

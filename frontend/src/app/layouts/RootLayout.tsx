@@ -14,9 +14,14 @@ import { Suggestions } from '@/features/social/Suggestions';
 /**
  * Ce qu'une route demande à la mise en page (champ `handle` du routeur) :
  * - rail : contenu de la colonne de droite (rédaction rapide sur le fil, suggestions ailleurs) ;
- * - wide : le contenu prend aussi la place de la colonne de droite (paramètres).
+ * - wide : le contenu prend aussi la place de la colonne de droite (paramètres, messages) ;
+ * - fill : la page occupe tout l'écran et défile à l'intérieur, sans liens légaux en bas (messages).
  */
-export type RouteHandle = { rail?: 'composer' | 'suggestions' | 'none'; wide?: boolean };
+export type RouteHandle = {
+  rail?: 'composer' | 'suggestions' | 'none';
+  wide?: boolean;
+  fill?: boolean;
+};
 
 function useHandle(): RouteHandle {
   const matches = useMatches();
@@ -88,7 +93,7 @@ function CommentsColumn() {
  * Commentaires ouverts (≥ 1181 px) : nav | fil | marge | commentaires (360 à 544) | marge | colonne de droite.
  */
 function Shell() {
-  const { rail, wide } = useHandle();
+  const { rail, wide, fill } = useHandle();
   const { data: me, isPending } = useMe();
   const { openId } = useComments();
   const guest = !isPending && !me;
@@ -112,7 +117,7 @@ function Shell() {
         <div className="flex-1">
           <Outlet />
         </div>
-        <LegalLinks className={cx('py-4', !wide && 'md:hidden')} />
+        {!fill && <LegalLinks className={cx('py-4', !wide && 'md:hidden')} />}
         {guest && <GuestBar />}
       </main>
       {!wide && <Rail content={rail} guest={guest} comments={comments} />}
