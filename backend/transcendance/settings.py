@@ -192,6 +192,8 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 # Uploaded files (avatars, post media). Served by nginx after an access check (SPEC_TECH §6).
 MEDIA_URL = 'media/'
