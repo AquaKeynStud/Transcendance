@@ -9,9 +9,9 @@ code REST peut aussi les appeler directement.
 from posts.models import Like, Mention, Post, Repost
 from social.models import Follow
 
-from .events import EventType, send_to_users
+from .events import EventType, send_to_user, send_to_users
 from .notifications import NotificationType, notify
-from .presence import get_online_user_ids_sync
+from .presence import get_friend_ids_sync, get_online_user_ids_sync, is_user_online_sync
 from .visibility import can_see_post, interaction_visible_to
 
 
@@ -161,3 +161,18 @@ def _notify_interaction(actor, post: Post, visibility: str, notif_type: str) -> 
 
 def role_changed(user_id: int, role: str) -> None:
     notify(user_id, NotificationType.ROLE_CHANGED, extra={'role': role})
+
+
+def privacy_opened(user_id: int) -> None:
+    """
+    Compte passé de privé à public : les demandes acceptées en masse ont pu créer de
+    nouveaux amis. On renvoie la présence dans les deux sens (ACC-07).
+    """
+    online_friend_ids = sorted(get_online_user_ids_sync(get_friend_ids_sync(user_id)))
+
+    send_to_user(user_id, EventType.PRESENCE_SNAPSHOT, {'online_user_ids': online_friend_ids})
+    send_to_users(
+        online_friend_ids,
+        EventType.PRESENCE_UPDATE,
+        {'user_id': user_id, 'is_online': is_user_online_sync(user_id)},
+    )

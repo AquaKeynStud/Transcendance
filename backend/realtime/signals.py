@@ -30,7 +30,7 @@ User = get_user_model()
 _UNKNOWN = object()
 _INITIAL_ATTR = '_realtime_initial'
 TRACKED_FIELDS = {
-    User: ('is_banned', 'role'),
+    User: ('is_banned', 'role', 'is_private'),
     Follow: ('status',),
     Post: ('deleted_by_admin',),
 }
@@ -83,6 +83,11 @@ def _user_saved(sender, instance, created, update_fields, raw=False, **kwargs):
     # Changement de rôle (ADM-07) : notification « Mon rôle a changé ».
     if _changed(instance, 'role', update_fields):
         run_on_commit(handlers.role_changed, instance.pk, instance.role)
+
+    # Privé -> public (§3.1) : les demandes en attente viennent d'être acceptées par
+    # un update() qui n'envoie pas de signal, d'où le traitement ici.
+    if _changed(instance, 'is_private', update_fields) and not instance.is_private:
+        run_on_commit(handlers.privacy_opened, instance.pk)
 
     _remember_initial(sender, instance)
 
