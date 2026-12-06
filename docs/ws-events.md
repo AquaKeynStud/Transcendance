@@ -173,19 +173,20 @@ Le statut en ligne d'un user est visible par ses **amis** (abonnement mutuel acc
 - **Sens**: Serveur -> Client
 - **Déclencheur**: un événement du tableau ci-dessous (SPEC_FONC §4.10). Envoyé seulement après le commit en base.
 - **Destinataires**: toutes les connexions du destinataire. Jamais pour ses propres actions.
+- **Persistance**: la notification est enregistrée avant l'envoi (modèle `Notification`) ; `data` a le même format qu'un élément de `GET /api/v1/notifications/`.
+- **Doublons**: une seule notification par (destinataire, type, acteur, post). Liker, retirer son like puis reliker ne notifie qu'une fois ; pareil pour s'abonner / se désabonner. Les notifications sans acteur (`role_changed`) peuvent se répéter.
 - **Usage**: incrémenter le compteur de la cloche (NOTIF-01), afficher un toast.
 - **Champs**:
 
 | Champ | Type | Description |
 |---|---|---|
+| `id` | int | Id de la notification, pour la marquer comme lue par l'API |
 | `type` | string | Type de notification (tableau ci-dessous) |
 | `actor` | `{id, username, display_name, avatar}` \| `null` | Qui a fait l'action (`null` pour la modération ou un changement de rôle) |
 | `post` | `{id, title, is_reply}` \| `null` | Post concerné ; `title` est `null` pour une réponse ou un post supprimé |
 | `created_at` | string (ISO 8601) | Date de l'événement |
 | `is_read` | bool | Toujours `false` à la réception |
 | `role` | string | Seulement pour `role_changed` : `user` ou `admin` |
-
-> ⚠️ Les notifications ne sont pas encore persistées (pas de modèle `Notification`). Quand elles le seront, `notif.new` portera aussi l'`id` de la notification, pour la marquer comme lue par l'API.
 
 | `type` | Destinataire | Déclencheur | Règles |
 |---|---|---|---|
@@ -205,6 +206,7 @@ Le statut en ligne d'un user est visible par ses **amis** (abonnement mutuel acc
 {
   "type": "notif.new",
   "data": {
+    "id": 31,
     "type": "like",
     "actor": { "id": 4, "username": "charlie", "display_name": "Charlie", "avatar": null },
     "post": { "id": 12, "title": "Mon premier post", "is_reply": false },
@@ -213,6 +215,35 @@ Le statut en ligne d'un user est visible par ses **amis** (abonnement mutuel acc
   }
 }
 ```
+
+### `notif.read`
+
+- **Sens**: Serveur -> Client
+- **Déclencheur**: `POST /api/v1/notifications/{id}/read/` ou `POST /api/v1/notifications/read-all/`, seulement si quelque chose a changé.
+- **Destinataires**: toutes les connexions de l'user qui a lu (y compris l'onglet à l'origine de l'action).
+- **Usage**: synchroniser la cloche et la liste entre les onglets.
+- **Champs**:
+
+| Champ | Type | Description |
+|---|---|---|
+| `id` | int \| `null` | Notification marquée comme lue ; `null` pour « tout marquer comme lu » |
+| `unread_count` | int | Nouveau nombre de non-lues |
+
+- **Exemple**:
+```json
+{ "type": "notif.read", "data": { "id": 31, "unread_count": 4 } }
+```
+
+### API REST associée (NOTIF-02)
+
+| Méthode | URL | Réponse |
+|---|---|---|
+| `GET` | `/api/v1/notifications/` | liste paginée par curseur, plus récentes d'abord |
+| `GET` | `/api/v1/notifications/unread-count/` | `{"unread_count": n}`, valeur initiale de la cloche |
+| `POST` | `/api/v1/notifications/{id}/read/` | 204 |
+| `POST` | `/api/v1/notifications/read-all/` | 204 |
+
+Les notifications liées à un post supprimé (ou à un compte supprimé) n'apparaissent plus, sauf `post_removed` (NOTIF-04).
 
 # 7. Fil d'actualité (`feed.*`)
 

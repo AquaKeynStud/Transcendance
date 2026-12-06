@@ -37,6 +37,7 @@ class EventType:
 
     # Notifications (NOTIF-01)
     NOTIF_NEW = 'notif.new'
+    NOTIF_READ = 'notif.read'
 
     # Fil d'actualité (FEED-03)
     FEED_NEW_POSTS = 'feed.new_posts'
