@@ -1,3 +1,4 @@
+import { useIsOnline } from '@/features/realtime/context';
 import {
   Heart,
   Link2,
@@ -109,6 +110,7 @@ export function PostCard({ item, isNew }: { item: FeedItem; isNew?: boolean }) {
   const repost = useToggle('repost');
   const remove = useDeletePost(me?.username ?? '');
   const followAction = useFollowAction();
+  const authorOnline = useIsOnline(post.author);
   const [expanded, setExpanded] = useState(false);
   const article = useRef<HTMLElement>(null);
   const text = useRef<HTMLParagraphElement>(null);
@@ -218,7 +220,7 @@ export function PostCard({ item, isNew }: { item: FeedItem; isNew?: boolean }) {
 
       <header className="flex items-center gap-3">
         <Link to={profileUrl(a.username)} tabIndex={-1} aria-hidden>
-          <Avatar name={a.display_name} src={a.avatar} online={!!a.is_online} />
+          <Avatar name={a.display_name} src={a.avatar} online={authorOnline} />
         </Link>
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-1">
           <Link to={profileUrl(a.username)} className="hover:underline">
