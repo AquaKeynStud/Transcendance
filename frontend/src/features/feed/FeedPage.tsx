@@ -1,10 +1,12 @@
-import { Users } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowUp, Users } from 'lucide-react';
 import { Link, Navigate } from 'react-router';
 import { buttonClass } from '@/design-system/Button';
 import { EmptyState } from '@/design-system/misc';
 import { useMe } from '@/lib/session';
 import { TabLinks } from '@/design-system/Tabs';
 import { useFeed, type FeedKind } from '@/features/posts/api';
+import { useRealtime } from '@/features/realtime/context';
 import { PostList } from '@/features/posts/PostList';
 import { useSuggestions } from '@/features/social/api';
 import { FollowButton } from '@/features/social/FollowButton';
@@ -35,6 +37,29 @@ function EmptyFollowing() {
   );
 }
 
+/**
+ * Indicateur « N nouveaux posts » du fil Abonnements (FEED-03), alimenté par `feed.new_posts`.
+ * Le clic recharge le fil par l'API et remonte en haut de la page.
+ */
+function NewPostsButton() {
+  const { newPosts, clearNewPosts } = useRealtime();
+  const qc = useQueryClient();
+  if (newPosts.size === 0) return null;
+  const refresh = () => {
+    clearNewPosts();
+    void qc.invalidateQueries({ queryKey: ['feed', 'following'] });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  return (
+    <div className="flex justify-center py-2">
+      <button type="button" onClick={refresh} className={buttonClass({ size: 'sm' })}>
+        <ArrowUp aria-hidden size={16} strokeWidth={2} />
+        {newPosts.size === 1 ? '1 nouveau post' : `${newPosts.size} nouveaux posts`}
+      </button>
+    </div>
+  );
+}
+
 /** Fils Abonnements (FEED-01) et Explorer (FEED-02), avec défilement infini. */
 export function FeedPage({ kind }: { kind: FeedKind }) {
   const { data: me, isPending } = useMe();
@@ -51,6 +76,7 @@ export function FeedPage({ kind }: { kind: FeedKind }) {
             { to: '/explore', label: 'Explorer' },
           ]}
         />
+        {kind === 'following' && <NewPostsButton />}
       </div>
       <PostList
         query={query}

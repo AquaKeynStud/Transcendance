@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Avatar, Tag, type AvatarSize } from '@/design-system/Avatar';
 import { cx } from '@/lib/cx';
+import { useIsOnline } from '@/features/realtime/context';
 import type { UserSummary } from '@/lib/types';
 import { profileUrl } from '@/lib/urls';
 
@@ -31,6 +32,7 @@ export function UserRow({
   hideBio?: boolean;
 }) {
   const url = profileUrl(user.username);
+  const online = useIsOnline(user);
   return (
     <div
       className={cx(
@@ -45,7 +47,7 @@ export function UserRow({
           name={user.display_name}
           src={user.avatar}
           size={avatarSize}
-          online={!!user.is_online}
+          online={online}
         />
       </Link>
       <div className="flex min-w-0 flex-1 flex-col leading-[1.3]">

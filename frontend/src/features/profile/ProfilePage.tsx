@@ -1,3 +1,4 @@
+import { useIsOnline } from '@/features/realtime/context';
 import {
   CalendarDays,
   ChevronRight,
@@ -52,6 +53,7 @@ const WHO: Record<Visibility, string> = {
 function Header({ p, me }: { p: Profile; me: boolean }) {
   const toast = useToast();
   const friend = !me && p.relation === 'following' && p.follows_me;
+  const online = useIsOnline(p);
   const pending = me && 'pending_requests_count' in p ? Number(p.pending_requests_count) : 0;
   const counts: [string, number, string][] = [
     ['following', p.following_count, 'abonnements'],
@@ -63,7 +65,7 @@ function Header({ p, me }: { p: Profile; me: boolean }) {
       <div className="flex items-end justify-between gap-3">
         <span
           title={
-            p.is_online
+            online
               ? friend
                 ? 'En ligne (visible car vous êtes amis)'
                 : 'En ligne'
@@ -74,7 +76,7 @@ function Header({ p, me }: { p: Profile; me: boolean }) {
             name={p.display_name}
             src={p.avatar}
             size="xxl"
-            online={!!p.is_online}
+            online={online}
             className="max-sm:!size-[76px]"
           />
         </span>
@@ -135,7 +137,7 @@ function Header({ p, me }: { p: Profile; me: boolean }) {
           <CalendarDays aria-hidden size={16} strokeWidth={1.8} />A rejoint transcendance en{' '}
           {monthYear(p.created_at)}
         </span>
-        {friend && p.is_online && <span className="text-success">● En ligne</span>}
+        {friend && online && <span className="text-success">● En ligne</span>}
       </div>
       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-text-3">
         {counts.map(([path, n, label]) =>

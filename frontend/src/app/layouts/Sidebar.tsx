@@ -24,6 +24,7 @@ import { useMe } from '@/lib/session';
 import { profileUrl } from '@/lib/urls';
 import { useComposer } from '@/features/posts/composer-context';
 import { useSignOut } from '@/features/auth/useSignOut';
+import { useUnreadCount } from '@/features/realtime/notifications';
 
 type Item = {
   to: string;
@@ -111,8 +112,11 @@ export function Sidebar() {
   const { data: me } = useMe();
   const composer = useComposer();
   const { signOut, pending } = useSignOut();
+  const unread = useUnreadCount();
   const items = me
-    ? [...primary, { to: profileUrl(me.username), label: 'Profil', icon: User, end: false }]
+    ? [
+        ...primary.map((i) => (i.to === '/notifications' ? { ...i, badge: unread } : i)),
+        { to: profileUrl(me.username), label: 'Profil', icon: User, end: false }]
     : primary.filter((i) => i.to === '/explore' || i.to === '/search');
   return (
     <aside
