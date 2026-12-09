@@ -6,3 +6,8 @@ pytest-django>=4.9,<5.0
 
 # --- LINT / FORMAT ---
 ruff>=0.8,<1.0
+
+# --- REALTIME TESTS ---
+pytest-asyncio>=0.24,<2.0           # async tests (WebSocket consumers)
+fakeredis>=2.26,<3.0                # in-memory Redis for the presence tests
+django-stubs

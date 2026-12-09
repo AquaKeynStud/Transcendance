@@ -47,6 +47,10 @@ ALLOWED_HOSTS = env_list('DJANGO_ALLOWED_HOSTS', default='localhost,127.0.0.1' i
 # Application definition
 
 INSTALLED_APPS = [
+    # ASGI server override
+    'daphne',
+    'channels',
+    # Django core apps
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -61,6 +65,8 @@ INSTALLED_APPS = [
     'social',
     'posts',
     'moderation',
+    'notifications',
+    'realtime',
 ]
 
 # Must be set before the very first migration: changing it later is painful.
@@ -94,7 +100,7 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = 'transcendance.wsgi.application'
-
+ASGI_APPLICATION = 'transcendance.asgi.application'
 
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
@@ -197,6 +203,18 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# --- REALTIME ---
+# Redis carries the Channels layer (messages between workers) and the online presence.
+REDIS_URL = os.environ.get('REDIS_URL') or 'redis://redis:6379/0'
+
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels_redis.core.RedisChannelLayer',
+        'CONFIG': {
+            'hosts': [REDIS_URL],
+        },
+    },
+}
 
 # --- CACHE ---
 # Holds the anti-bruteforce counters. In-process memory for now, which is enough

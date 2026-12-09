@@ -14,6 +14,7 @@ YELLOW      := \e[1;33m
 BUILD_DEPS	:=	backend/Dockerfile			\
 				frontend/Dockerfile			\
 				frontend/package.json		\
+				frontend/package-lock.json	\
 				backend/requirements.txt
 
 MAKEFLAGS   += --no-print-directory
@@ -30,6 +31,13 @@ build: $(BUILD_DEPS)
 up:
 	@echo "$(GREEN)🎍 • Starting $(NAME)...$(RESET)"
 	@$(COMPOSE) up -d
+	@echo "$(GREEN)-> Application is up and running! 🐉$(RESET)"
+
+backend:
+	@echo "$(GREEN)🎍 • Starting $(NAME) (backend only)...$(RESET)"
+	@docker compose up -d --build database backend redis
+	@docker compose exec backend python manage.py migrate
+	@docker compose exec backend python manage.py seed
 	@echo "$(GREEN)-> Application is up and running! 🐉$(RESET)"
 
 down:
@@ -67,4 +75,4 @@ env:
 		exit 1; \
 	fi
 
-.PHONY: all build up down logs status re clean fclean env
+.PHONY: all build up backend down logs status re clean fclean env

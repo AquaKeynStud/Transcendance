@@ -14,6 +14,17 @@ services:
       timeout: 3s
       retries: 15
 
+  redis:
+    image: redis:7-alpine
+    container_name: transcendance_redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
   backend:
     build: ./backend
     container_name: transcendance_backend
@@ -25,6 +36,8 @@ services:
     depends_on:
       database:
         condition: service_healthy
+      redis:
+        condition: service_healthy
 
   frontend:
     build: ./frontend
@@ -32,6 +45,9 @@ services:
     volumes:
       - ./frontend:/app
       - /app/node_modules
+    environment:
+      # Sans MSW (VITE_MSW=off), Vite envoie /api et /ws au backend.
+      API_PROXY_TARGET: http://backend:8000
     ports:
       - "3000:3000"
     depends_on:
