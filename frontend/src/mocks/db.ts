@@ -591,9 +591,9 @@ export function profile(viewer: string | null, u: UserRow): Profile {
   );
   return {
     ...summary(viewer, u),
-    created_at: u.created_at,
-    posts_count: posts.length + u.extra.posts,
-    followers_count: followersOf(u.username).length + u.extra.followers,
+    date_joined: u.created_at,
+    post_count: posts.length + u.extra.posts,
+    follower_count: followersOf(u.username).length + u.extra.followers,
     following_count: followingOf(u.username).length + u.extra.following,
     friends_count: friendsOf(u.username).length,
     likes_visibility: u.likes_visibility,

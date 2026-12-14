@@ -1,9 +1,9 @@
 import { delay, http, HttpResponse } from 'msw';
 import { db, getUser, ME, meProfile } from '@/mocks/db';
 
-// Authentification (AUTH-01 à 05) : SPEC_TECH §2 donne register, login, logout, me et csrf.
-// Les autres routes (vérification, réinitialisation) sont des propositions du front,
-// voir .context/2026-11-24_pages-s2.md.
+// Authentification (AUTH-01 à 05) : register, login, logout, me et csrf suivent le back
+// (codes d'erreur compris). Les autres routes (vérification, réinitialisation) sont des
+// propositions du front : le back ne les a pas encore.
 //
 // Comptes de test :
 // - aboumall (ou aboumall@exemple.fr), mot de passe « transcendance » ;
@@ -72,10 +72,21 @@ const err = (
   extra: { fields?: Record<string, string[]>; details?: Record<string, unknown> } = {},
 ) => HttpResponse.json({ error: { code, message, ...extra } }, { status });
 
+// Comme le back : 429 `throttled`, l'attente dans l'en-tête Retry-After.
 const locked = () =>
-  err(429, 'too_many_attempts', 'Trop de tentatives. Réessayez dans quelques minutes.', {
-    details: { retry_after: Math.ceil((lockedUntil - Date.now()) / 1000) },
-  });
+  HttpResponse.json(
+    {
+      error: {
+        code: 'throttled',
+        message: 'Too many failed attempts. Try again later.',
+        fields: {},
+      },
+    },
+    {
+      status: 429,
+      headers: { 'Retry-After': String(Math.ceil((lockedUntil - Date.now()) / 1000)) },
+    },
+  );
 
 const wait = () => delay(300 + Math.random() * 300);
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -115,9 +126,7 @@ export const authHandlers = [
       fails = 0;
       return locked();
     }
-    return err(400, 'invalid_credentials', 'Identifiants incorrects.', {
-      details: { remaining_attempts: MAX_FAILS - fails },
-    });
+    return err(401, 'authentication_failed', 'Invalid username, email or password.');
   }),
 
   http.post(`${API}/auth/logout`, async () => {
@@ -128,33 +137,41 @@ export const authHandlers = [
 
   http.post(`${API}/auth/register`, async ({ request }) => {
     await wait();
-    const {
-      email = '',
-      username = '',
-      password = '',
-    } = (await request.json()) as Record<string, string>;
+    const body = (await request.json()) as Record<string, unknown>;
+    const email = String(body.email ?? '');
+    const username = String(body.username ?? '');
+    const password = String(body.password ?? '');
+    // Comme le back : 400 pour les champs invalides, puis 409 `conflict` si le compte existe.
     const fields: Record<string, string[]> = {};
+    if (!/^\w{3,20}$/.test(username)) fields.username = ['Enter a valid username.'];
+    if (password.length < 8)
+      fields.password = ['This password is too short. It must contain at least 8 characters.'];
+    else if (password !== body.password_confirm)
+      fields.password_confirm = ['Passwords do not match.'];
+    if (body.accept_terms !== true)
+      fields.accept_terms = ['You must accept the terms of service and the privacy policy.'];
+    if (Object.keys(fields).length)
+      return err(400, 'validation_error', 'Some fields are invalid.', { fields });
     const all = accounts();
     if (
       same(email, db.email) ||
       same(email, 'lea@exemple.fr') ||
       all.some((a) => same(a.email, email))
     )
-      fields.email = ['Un compte existe déjà avec cette adresse.'];
-    if (!/^\w{3,20}$/.test(username))
-      fields.username = ['3 à 20 caractères : lettres, chiffres et _.'];
-    else if (
+      fields.email = ['This email is already in use.'];
+    if (
       same(username, 'admin') ||
       getUser(username) ||
       [...db.users.keys()].some((u) => same(u, username)) ||
       all.some((a) => same(a.username, username))
     )
-      fields.username = [`@${username} est déjà pris.`];
-    if (password.length < 8) fields.password = ['Au moins 8 caractères.'];
+      fields.username = ['This username is already taken.'];
     if (Object.keys(fields).length)
-      return err(400, 'validation_error', 'Certains champs sont invalides.', { fields });
-    store.accounts = [...store.accounts, { email, username, password, verified: false }];
-    return HttpResponse.json({ email, username }, { status: 201 });
+      return err(409, 'conflict', 'This account already exists.', { fields });
+    // Le back connecte le nouveau compte. Le mock ne sait servir que les données d'aboumall.
+    store.accounts = [...store.accounts, { email, username, password, verified: true }];
+    store.session = true;
+    return HttpResponse.json({ ...meProfile(), email, username }, { status: 201 });
   }),
 
   http.post(`${API}/auth/verify-email`, async ({ request }) => {

@@ -8,22 +8,32 @@ import { Alert } from '@/design-system/misc';
 import { Spinner } from '@/design-system/Spinner';
 import { api, ApiError } from '@/lib/api';
 import { useMe } from '@/lib/session';
+import type { Me } from '@/lib/types';
 import { useUsernameCheck } from '@/lib/useUsernameCheck';
 import { Block, SettingsSection } from '@/features/settings/SettingsLayout';
+import { useSaveMe } from '@/features/settings/useSaveMe';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USER_HELP = '3 à 20 caractères : lettres, chiffres et _';
 
+/**
+ * Changer d'email (ACC-05). Le back change l'adresse tout de suite, sans lien de confirmation
+ * (pas d'envoi d'email pour l'instant).
+ */
 function EmailBlock({ current }: { current: string }) {
   const toast = useToast();
+  const saveMe = useSaveMe();
   const [open, setOpen] = useState(false);
-  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [changedTo, setChangedTo] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<{ email?: string | null; password?: string | null }>({});
   const send = useMutation({
     mutationFn: () =>
-      api<void>('/me/email', { method: 'POST', body: { email: email.trim(), password } }),
+      api<Me>('/users/me/email', {
+        method: 'POST',
+        body: { email: email.trim(), current_password: password },
+      }),
   });
 
   const reset = () => {
@@ -47,14 +57,21 @@ function EmailBlock({ current }: { current: string }) {
     setErrors(errs);
     if (errs.email || errs.password) return;
     send.mutate(undefined, {
-      onSuccess: () => {
-        setSentTo(n);
+      onSuccess: (me) => {
+        saveMe(me);
+        setChangedTo(me.email);
         reset();
-        toast('Lien de confirmation envoyé');
+        toast('Adresse email modifiée');
       },
       onError: (err) =>
-        err instanceof ApiError
-          ? setErrors({ email: err.field('email'), password: err.field('password') })
+        err instanceof ApiError && Object.keys(err.fields).length
+          ? setErrors({
+              email:
+                err.code === 'conflict'
+                  ? 'Un compte existe déjà avec cette adresse.'
+                  : err.field('email'),
+              password: err.field('current_password') && 'Mot de passe incorrect.',
+            })
           : toast(err.message, { type: 'error' }),
     });
   };
@@ -68,15 +85,14 @@ function EmailBlock({ current }: { current: string }) {
           <b className="font-semibold [overflow-wrap:anywhere]">{current}</b>
         </div>
         {!open && (
-          <Button variant="outline" size="sm" onClick={() => (setOpen(true), setSentTo(null))}>
+          <Button variant="outline" size="sm" onClick={() => (setOpen(true), setChangedTo(null))}>
             Modifier
           </Button>
         )}
       </div>
-      {sentTo && (
-        <Alert tone="success" title="Confirmez votre nouvelle adresse">
-          Nous avons envoyé un lien à <b className="inline">{sentTo}</b>. L’adresse change quand
-          vous cliquez dessus. D’ici là, l’ancienne reste active.
+      {changedTo && (
+        <Alert tone="success" title="Adresse modifiée">
+          Vous vous connectez maintenant avec <b className="inline">{changedTo}</b>.
         </Alert>
       )}
       {open && (
@@ -109,7 +125,7 @@ function EmailBlock({ current }: { current: string }) {
               Annuler
             </Button>
             <Button type="submit" loading={send.isPending}>
-              Envoyer le lien de confirmation
+              Changer l’adresse
             </Button>
           </div>
         </form>
@@ -121,12 +137,13 @@ function EmailBlock({ current }: { current: string }) {
 function UsernameBlock({ current }: { current: string }) {
   const toast = useToast();
   const confirm = useConfirm();
+  const saveMe = useSaveMe();
   const [value, setValue] = useState(current);
   const [saved, setSaved] = useState(current);
   // Réponse du serveur pour un nom donné, et erreur d'enregistrement
   const [saveErr, setSaveErr] = useState<string | null>(null);
   const save = useMutation({
-    mutationFn: (username: string) => api('/me/username', { method: 'PATCH', body: { username } }),
+    mutationFn: (username: string) => api<Me>('/users/me', { method: 'PATCH', body: { username } }),
   });
 
   const valid = /^\w{3,20}$/.test(value);
@@ -134,7 +151,8 @@ function UsernameBlock({ current }: { current: string }) {
 
   const check = useUsernameCheck(value, toCheck);
 
-  const state: { status: 'idle' | 'checking' | 'ok' | 'error'; msg: string } = saveErr
+  // `unchecked` : la disponibilité n'a pas pu être vérifiée, le back tranchera à l'envoi.
+  const state: { status: 'idle' | 'checking' | 'ok' | 'unchecked' | 'error'; msg: string } = saveErr
     ? { status: 'error', msg: saveErr }
     : value === saved
       ? { status: 'idle', msg: USER_HELP }
@@ -149,13 +167,16 @@ function UsernameBlock({ current }: { current: string }) {
             }
           : check?.value !== value
             ? { status: 'checking', msg: 'Vérification…' }
-            : check.available
-              ? { status: 'ok', msg: `@${value} est disponible.` }
-              : { status: 'error', msg: `@${value} est déjà pris.` };
+            : check.available === null
+              ? { status: 'unchecked', msg: USER_HELP }
+              : check.available
+                ? { status: 'ok', msg: `@${value} est disponible.` }
+                : { status: 'error', msg: `@${value} est déjà pris.` };
+  const canSave = state.status === 'ok' || state.status === 'unchecked';
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (state.status !== 'ok') return;
+    if (!canSave) return;
     const ok = await confirm({
       title: `Devenir @${value} ?`,
       text: `Les liens vers @${saved} ne mèneront plus à votre profil, et quelqu’un d’autre pourra prendre ce nom. Vos posts, abonnés et messages ne changent pas.`,
@@ -163,12 +184,19 @@ function UsernameBlock({ current }: { current: string }) {
     });
     if (!ok) return;
     save.mutate(value, {
-      onSuccess: () => {
-        setSaved(value);
-        toast(`Vous êtes maintenant @${value}`);
+      onSuccess: (me) => {
+        saveMe(me);
+        setSaved(me.username);
+        toast(`Vous êtes maintenant @${me.username}`);
       },
       onError: (err) =>
-        setSaveErr(err instanceof ApiError ? (err.field('username') ?? err.message) : err.message),
+        setSaveErr(
+          err instanceof ApiError && err.code === 'conflict'
+            ? `@${value} est déjà pris.`
+            : err instanceof ApiError
+              ? (err.field('username') ?? err.message)
+              : err.message,
+        ),
     });
   };
 
@@ -209,7 +237,7 @@ function UsernameBlock({ current }: { current: string }) {
         </p>
       </div>
       <div className="flex justify-end">
-        <Button type="submit" disabled={state.status !== 'ok'} loading={save.isPending}>
+        <Button type="submit" disabled={!canSave} loading={save.isPending}>
           Enregistrer
         </Button>
       </div>

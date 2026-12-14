@@ -350,7 +350,7 @@ function ComposerDialog({ options, onDone }: { options: ComposerOptions; onDone:
       size="lg"
     >
       <div className="flex gap-3">
-        <Avatar name={me?.display_name ?? '?'} src={me?.avatar} />
+        <Avatar name={me?.display_name || me?.username || '?'} src={me?.avatar} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           {!isReply && (
             <>

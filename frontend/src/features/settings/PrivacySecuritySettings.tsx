@@ -35,12 +35,12 @@ export function PrivacySettings() {
   const privacy = useMutation({
     mutationFn: (
       body: Partial<Pick<Me, 'is_private' | 'likes_visibility' | 'reposts_visibility'>>,
-    ) => api<Me>('/me/privacy', { method: 'PATCH', body }),
+    ) => api<Me>('/users/me', { method: 'PATCH', body }),
     onSuccess: save,
     onError: (e) => toast(e.message, { type: 'error' }),
   });
   if (!me) return null;
-  const pending = me.pending_requests_count;
+  const pending = me.pending_requests_count ?? 0;
 
   const togglePrivate = async (on: boolean) => {
     if (!on) {
@@ -157,13 +157,14 @@ export function SecuritySettings() {
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [oldErr, setOldErr] = useState<string | null>(null);
+  const [newErr, setNewErr] = useState<string | null>(null);
   const [mismatch, setMismatch] = useState(false);
   const [done, setDone] = useState(false);
   const change = useMutation({
     mutationFn: () =>
-      api<void>('/me/password', {
+      api<void>('/users/me/password', {
         method: 'POST',
-        body: { current_password: old, new_password: pw },
+        body: { current_password: old, new_password: pw, new_password_confirm: pw2 },
       }),
   });
 
@@ -172,6 +173,7 @@ export function SecuritySettings() {
   const match = !!pw2 && pw2 === pw;
   const edit = (fn: (v: string) => void) => (v: string) => {
     setDone(false);
+    setNewErr(null);
     fn(v);
   };
 
@@ -184,12 +186,16 @@ export function SecuritySettings() {
         setPw('');
         setPw2('');
         setOldErr(null);
+        setNewErr(null);
         setDone(true);
         toast('Mot de passe modifié');
       },
       onError: (err) => {
         if (err instanceof ApiError && err.field('current_password'))
-          setOldErr(err.field('current_password'));
+          setOldErr('Mot de passe incorrect.');
+        // Règles de Django (mot de passe trop courant, trop proche du nom…)
+        else if (err instanceof ApiError && err.field('new_password'))
+          setNewErr(err.field('new_password'));
         else toast(err.message, { type: 'error' });
       },
     });
@@ -237,6 +243,11 @@ export function SecuritySettings() {
             onChange={edit(setPw)}
           />
           <PasswordRules id="pw-rules" rules={rules} />
+          {newErr && (
+            <p role="alert" className="text-caption text-danger">
+              {newErr}
+            </p>
+          )}
         </div>
         <FormRow
           label="Confirmer le nouveau mot de passe"

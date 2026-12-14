@@ -34,9 +34,9 @@ export function ListsPage({ kind }: { kind: ListKind }) {
   }, !!q.hasNextPage);
 
   const counts: Record<ListKind, number | undefined> = {
-    followers: p?.followers_count,
+    followers: p?.follower_count,
     following: p?.following_count,
-    friends: p?.friends_count,
+    friends: p?.friends_count ?? undefined,
   };
   const users = q.data?.pages.flatMap((pg) => pg.results) ?? [];
 
