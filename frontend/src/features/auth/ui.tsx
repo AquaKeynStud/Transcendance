@@ -2,6 +2,7 @@ import { ArrowLeft, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useToast } from '@/design-system/feedback';
+import { MOCKED } from '@/lib/env';
 import { cx } from '@/lib/cx';
 
 /** Carte des pages d'authentification (Panel 01, version large). Sans bord sur mobile. */
@@ -110,7 +111,7 @@ export function Button42({ children }: { children: ReactNode }) {
  * Rien ne s'affiche en production ni avec VITE_MSW=off.
  */
 export function DevNote({ children }: { children: ReactNode }) {
-  if (!import.meta.env.DEV || import.meta.env.VITE_MSW === 'off') return null;
+  if (!MOCKED) return null;
   return (
     <aside className="rounded-sm border border-dashed border-line-strong px-4 py-3 text-caption text-text-3">
       <b className="mb-1 block text-overline tracking-[0.06em] text-text-2 uppercase">
