@@ -9,6 +9,7 @@ import { SignupPage } from '@/features/auth/SignupPage';
 import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage';
 import { MessagesPage } from '@/features/dm/MessagesPage';
 import { FeedPage } from '@/features/feed/FeedPage';
+import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 import { PostPage } from '@/features/posts/PostPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { AccountSettings } from '@/features/settings/AccountSettings';
@@ -80,7 +81,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'notifications',
-            element: <Placeholder title="Notifications" spec="NOTIF-01, NOTIF-02" sprint="S6" />,
+            element: <NotificationsPage />,
           },
           {
             path: 'search',
