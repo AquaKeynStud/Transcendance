@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '@/design-system/Button';
@@ -9,19 +9,24 @@ import { PasswordInput, PasswordRules } from '@/design-system/Password';
 import { Spinner } from '@/design-system/Spinner';
 import { api, ApiError } from '@/lib/api';
 import { EMAIL_RE, newPasswordRules, USERNAME_RE } from '@/lib/password';
-import { safeNext } from '@/lib/session';
+import { safeNext, setSession } from '@/lib/session';
+import type { Me } from '@/lib/types';
 import { useUsernameCheck } from '@/lib/useUsernameCheck';
 import { AuthCard, AuthFoot, AuthHead, Button42, linkClass, Sep } from '@/features/auth/ui';
 
 const USER_HELP = '3 à 20 caractères : lettres, chiffres et _';
 
-/** Ce que la page de vérification reçoit après l'inscription. */
+/** Ce que la page de vérification reçoit (renvoi de l'email depuis la connexion). */
 export type VerifyState = { email?: string } | null;
 
 type Fields = 'email' | 'username' | 'password';
 
-/** Inscription (AUTH-01) : bouton actif seulement quand tout est valide. */
+/**
+ * Inscription (AUTH-01) : bouton actif seulement quand tout est valide. Le back ouvre la session
+ * et renvoie le compte : on part directement vers `?next=` (pas encore de vérification d'email).
+ */
 export function SignupPage() {
+  const qc = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
   const [params] = useSearchParams();
@@ -40,9 +45,15 @@ export function SignupPage() {
 
   const register = useMutation({
     mutationFn: () =>
-      api<{ email: string }>('/auth/register', {
+      api<Me>('/auth/register', {
         method: 'POST',
-        body: { email: email.trim(), username, password: pw },
+        body: {
+          email: email.trim(),
+          username,
+          password: pw,
+          password_confirm: pw2,
+          accept_terms: terms,
+        },
       }),
   });
 
@@ -53,26 +64,31 @@ export function SignupPage() {
   const pwOk = rules.every((r) => r.ok);
   const match = !!pw2 && pw2 === pw;
 
-  const user: { status: 'idle' | 'checking' | 'ok' | 'error'; msg: string } = serverErr.username
-    ? { status: 'error', msg: serverErr.username }
-    : !/^\w*$/.test(username)
-      ? { status: 'error', msg: 'Seulement des lettres, des chiffres et _.' }
-      : username.length < 3
-        ? touched.username && username
-          ? { status: 'error', msg: 'Au moins 3 caractères.' }
-          : { status: 'idle', msg: USER_HELP }
-        : check?.value !== username
-          ? { status: 'checking', msg: 'Vérification…' }
-          : check.available
-            ? { status: 'ok', msg: `@${username} est disponible.` }
-            : { status: 'error', msg: `@${username} est déjà pris.` };
+  // `unchecked` : la disponibilité n'a pas pu être vérifiée, le back tranchera à l'envoi.
+  const user: { status: 'idle' | 'checking' | 'ok' | 'unchecked' | 'error'; msg: string } =
+    serverErr.username
+      ? { status: 'error', msg: serverErr.username }
+      : !/^\w*$/.test(username)
+        ? { status: 'error', msg: 'Seulement des lettres, des chiffres et _.' }
+        : username.length < 3
+          ? touched.username && username
+            ? { status: 'error', msg: 'Au moins 3 caractères.' }
+            : { status: 'idle', msg: USER_HELP }
+          : check?.value !== username
+            ? { status: 'checking', msg: 'Vérification…' }
+            : check.available === null
+              ? { status: 'unchecked', msg: USER_HELP }
+              : check.available
+                ? { status: 'ok', msg: `@${username} est disponible.` }
+                : { status: 'error', msg: `@${username} est déjà pris.` };
 
   const emailErr =
     serverErr.email ??
     (touched.email && email && !emailOk ? 'Cette adresse email n’est pas valide.' : null);
   const pw2Err =
     touched.pw2 && pw2 && !match ? 'Les deux mots de passe ne correspondent pas.' : null;
-  const ready = emailOk && !serverErr.email && user.status === 'ok' && pwOk && match && terms;
+  const userOk = user.status === 'ok' || user.status === 'unchecked';
+  const ready = emailOk && !serverErr.email && userOk && pwOk && match && terms;
 
   const clearServer = (f: Fields) => setServerErr((e) => ({ ...e, [f]: undefined }));
 
@@ -80,21 +96,28 @@ export function SignupPage() {
     e.preventDefault();
     if (!ready) return;
     register.mutate(undefined, {
-      onSuccess: (r) =>
-        navigate(
-          next === '/' ? '/verify-email' : `/verify-email?next=${encodeURIComponent(next)}`,
-          {
-            state: { email: r.email } satisfies VerifyState,
-          },
-        ),
+      onSuccess: (me) => {
+        // Même règle qu'à la connexion : rien de ce qui a été lu en visiteur n'est gardé.
+        setSession(qc, me);
+        toast(`Bienvenue, @${me.username}`);
+        navigate(next, { replace: true });
+      },
       onError: (err) => {
-        if (err instanceof ApiError && Object.keys(err.fields).length)
+        if (err instanceof ApiError && Object.keys(err.fields).length) {
+          // 409 `conflict` : le back répond en anglais, on garde nos textes.
+          const taken = err.code === 'conflict';
           setServerErr({
-            email: err.field('email') ?? undefined,
-            username: err.field('username') ?? undefined,
-            password: err.field('password') ?? undefined,
+            email:
+              taken && err.field('email')
+                ? 'Un compte existe déjà avec cette adresse.'
+                : (err.field('email') ?? undefined),
+            username:
+              taken && err.field('username')
+                ? `@${username} est déjà pris.`
+                : (err.field('username') ?? undefined),
+            password: err.field('password') ?? err.field('password_confirm') ?? undefined,
           });
-        else toast(err.message, { type: 'error' });
+        } else toast(err.message, { type: 'error' });
       },
     });
   };

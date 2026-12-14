@@ -65,12 +65,14 @@ function Header({ p, me }: { p: Profile; me: boolean }) {
         })
       : loginPrompt('message', p.display_name || `@${p.username}`);
   const friend = !me && p.relation === 'following' && p.follows_me;
-  const pending = me && 'pending_requests_count' in p ? Number(p.pending_requests_count) : 0;
-  const counts: [string, number, string][] = [
+  const pending = (me && viewer?.pending_requests_count) || 0;
+  // Le nombre d'amis n'est pas encore renvoyé par le back : le compteur est caché sans lui.
+  const all: [string, number | null, string][] = [
     ['following', p.following_count, 'abonnements'],
-    ['followers', p.followers_count, 'abonnés'],
+    ['followers', p.follower_count, 'abonnés'],
     ['friends', p.friends_count, 'amis'],
   ];
+  const counts = all.filter((c): c is [string, number, string] => c[1] !== null);
   return (
     <div className="px-5 pt-4 max-sm:px-4 max-sm:pt-3">
       <div className="flex items-end justify-between gap-3">
@@ -147,7 +149,7 @@ function Header({ p, me }: { p: Profile; me: boolean }) {
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-text-3">
         <span className="inline-flex items-center gap-1.5">
           <CalendarDays aria-hidden size={16} strokeWidth={1.8} />A rejoint transcendance en{' '}
-          {monthYear(p.created_at)}
+          {monthYear(p.date_joined)}
         </span>
         {friend && p.is_online && <span className="text-success">● En ligne</span>}
       </div>
@@ -377,8 +379,12 @@ export function ProfilePage({ tab = 'posts' }: { tab?: ProfileTab }) {
 
   return (
     <>
-      <PageHead title={p.display_name} sub={plural(p.posts_count, 'post')} back flush />
-      <Header p={isMe && me ? me : p} me={isMe} />
+      <PageHead title={p.display_name} sub={plural(p.post_count, 'post')} back flush />
+      {/* Mon profil : ce que je viens de modifier dans les paramètres s'affiche tout de suite. */}
+      <Header
+        p={isMe && me ? { ...p, ...me, display_name: me.display_name || me.username } : p}
+        me={isMe}
+      />
       {p.can_see_content ? (
         <>
           <div className="mt-4">

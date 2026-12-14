@@ -26,6 +26,7 @@ type Failure =
   | { kind: 'invalid'; remaining: number | null }
   | { kind: 'locked'; until: number }
   | { kind: 'unverified'; email: string }
+  | { kind: 'banned'; message: string }
   | { kind: 'other'; message: string };
 
 const DEFAULT_LOCK_S = 15 * 60;
@@ -62,16 +63,20 @@ export function LoginPage() {
           setPw('');
           if (!(err instanceof ApiError))
             return setFailure({ kind: 'other', message: err.message });
-          if (err.code === 'too_many_attempts') {
-            const s = Number(err.details.retry_after) || DEFAULT_LOCK_S;
+          // Le back répond 429 `throttled` avec l'en-tête Retry-After.
+          if (err.code === 'throttled' || err.code === 'too_many_attempts') {
+            const s = err.retryAfter ?? (Number(err.details.retry_after) || DEFAULT_LOCK_S);
             return setFailure({ kind: 'locked', until: Date.now() + s * 1000 });
           }
+          if (err.code === 'account_banned')
+            return setFailure({ kind: 'banned', message: err.message });
           if (err.code === 'email_not_verified')
             return setFailure({
               kind: 'unverified',
               email: String(err.details.email ?? (id.includes('@') ? id.trim() : '')),
             });
-          if (err.code === 'invalid_credentials') {
+          // 401 `authentication_failed` pour le back, sans le nombre d'essais restants.
+          if (err.code === 'authentication_failed' || err.code === 'invalid_credentials') {
             const r = Number(err.details.remaining_attempts);
             setFailure({ kind: 'invalid', remaining: Number.isFinite(r) ? r : null });
             return pwRef.current?.focus();
@@ -119,6 +124,11 @@ export function LoginPage() {
         </div>
       )}
       {failure?.kind === 'unverified' && <Unverified email={failure.email} />}
+      {failure?.kind === 'banned' && (
+        <Alert tone="danger" title="Ce compte est banni">
+          {failure.message}
+        </Alert>
+      )}
       {failure?.kind === 'other' && <Alert tone="danger" title={failure.message} />}
 
       <form noValidate onSubmit={submit} className="flex flex-col gap-4">

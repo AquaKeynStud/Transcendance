@@ -183,9 +183,9 @@ export function Sidebar() {
             aria-label={`Mon profil : @${me.username}`}
             className="flex items-center gap-3 rounded-full p-3 transition-colors hover:bg-hover max-lg:justify-center"
           >
-            <Avatar name={me.display_name} src={me.avatar} online />
+            <Avatar name={me.display_name || me.username} src={me.avatar} online />
             <span className="hidden min-w-0 flex-1 leading-tight lg:block">
-              <b className="block truncate">{me.display_name}</b>
+              <b className="block truncate">{me.display_name || me.username}</b>
               <span className="text-sm text-text-3">@{me.username}</span>
             </span>
           </Link>

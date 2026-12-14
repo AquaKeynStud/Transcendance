@@ -1,8 +1,18 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import type { Me } from '@/lib/types';
 
 export const meKey = ['me'] as const;
+
+/**
+ * Change d'user (connexion, inscription, déconnexion) : rien de ce qui a été lu avec l'ancien
+ * n'est gardé (§3 : les droits changent). La requête `me` n'est pas retirée mais mise à jour,
+ * pour prévenir tout ce qui l'observe, y compris les composants montés hors du routeur.
+ */
+export function setSession(qc: QueryClient, me: Me | null) {
+  qc.removeQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] });
+  qc.setQueryData(meKey, me);
+}
 
 /** L'user connecté, ou null pour un visiteur (401). */
 export function useMe() {
@@ -29,10 +39,7 @@ export function useLogin() {
   return useMutation({
     mutationFn: (body: { login: string; password: string }) =>
       api<Me>('/auth/login', { method: 'POST', body }),
-    onSuccess: (me) => {
-      qc.clear();
-      qc.setQueryData(meKey, me);
-    },
+    onSuccess: (me) => setSession(qc, me),
   });
 }
 
@@ -41,10 +48,7 @@ export function useLogout() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api<void>('/auth/logout', { method: 'POST' }),
-    onSettled: () => {
-      qc.clear();
-      qc.setQueryData(meKey, null);
-    },
+    onSettled: () => setSession(qc, null),
   });
 }
 

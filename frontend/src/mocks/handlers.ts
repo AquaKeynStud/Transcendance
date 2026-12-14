@@ -139,50 +139,81 @@ export const handlers = [
   }),
 
   // ------------------------------------------------------------ Paramètres (ACC-03 à 06)
-  http.patch(`${API}/me`, async ({ request }) => {
+  // Mêmes routes que le back : PATCH /users/me/ pour le profil, le username et la confidentialité.
+  http.patch(`${API}/users/me`, async ({ request }) => {
     await wait();
-    const body = (await request.json()) as { display_name?: string; bio?: string };
+    const body = (await request.json()) as {
+      display_name?: string;
+      bio?: string;
+      username?: string;
+      is_private?: boolean;
+      likes_visibility?: 'public' | 'followers' | 'private';
+      reposts_visibility?: 'public' | 'followers' | 'private';
+    };
     const u = getUser(ME)!;
     const fields: Record<string, string[]> = {};
     if (body.display_name !== undefined && body.display_name.length > 50)
-      fields.display_name = ['50 caractères maximum.'];
-    if (body.bio !== undefined && body.bio.length > 160) fields.bio = ['160 caractères maximum.'];
+      fields.display_name = ['Ensure this field has no more than 50 characters.'];
+    if (body.bio !== undefined && body.bio.length > 160)
+      fields.bio = ['Ensure this field has no more than 160 characters.'];
+    if (body.username !== undefined && !/^\w{3,20}$/.test(body.username))
+      fields.username = ['Enter a valid username.'];
     if (Object.keys(fields).length)
-      return err(400, 'validation_error', 'Certains champs sont invalides.', fields);
+      return err(400, 'validation_error', 'Some fields are invalid.', fields);
+    if (
+      body.username !== undefined &&
+      [...db.users.keys()].some((n) => n.toLowerCase() === body.username!.toLowerCase() && n !== ME)
+    )
+      return err(409, 'conflict', 'This username is already taken.', {
+        username: ['This username is already taken.'],
+      });
     if (body.display_name !== undefined) u.display_name = body.display_name.trim();
     if (body.bio !== undefined) u.bio = body.bio;
-    return HttpResponse.json(meProfile());
+    if (body.is_private === false && u.is_private)
+      // §3.1 : en passant public, les demandes en attente sont acceptées.
+      for (const r of pendingRequests()) db.follows.set(`${r}>${ME}`, 'accepted');
+    if (body.is_private !== undefined) u.is_private = body.is_private;
+    if (body.likes_visibility) u.likes_visibility = body.likes_visibility;
+    if (body.reposts_visibility) u.reposts_visibility = body.reposts_visibility;
+    // La maquette garde @aboumall comme identifiant de session : le username ne change qu'à l'affichage.
+    return HttpResponse.json({ ...meProfile(), username: body.username ?? ME });
   }),
-  http.post(`${API}/me/avatar`, async ({ request }) => {
+  http.put(`${API}/users/me/avatar`, async ({ request }) => {
     await delay(600);
     const file = (await request.formData()).get('avatar');
-    if (!(file instanceof File)) return err(400, 'validation_error', 'Aucun fichier.');
+    if (!(file instanceof File))
+      return err(400, 'validation_error', 'Some fields are invalid.', {
+        avatar: ['No file was submitted.'],
+      });
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
-      return err(400, 'invalid_type', 'Choisissez une image JPG, PNG ou WEBP.');
-    if (file.size > 2 * 1_048_576) return err(413, 'file_too_large', 'La limite est de 2 Mo.');
+      return err(400, 'validation_error', 'Some fields are invalid.', {
+        avatar: ['Use a JPG, PNG or WEBP image.'],
+      });
+    if (file.size > 2 * 1_048_576) return err(413, 'file_too_large', 'This file is too large.');
     getUser(ME)!.avatar = URL.createObjectURL(file);
     return HttpResponse.json(meProfile());
   }),
-  http.delete(`${API}/me/avatar`, async () => {
+  http.delete(`${API}/users/me/avatar`, async () => {
     await wait();
     getUser(ME)!.avatar = null;
     return HttpResponse.json(meProfile());
   }),
-  http.post(`${API}/me/email`, async ({ request }) => {
+  // Comme le back : l'adresse change tout de suite (pas de lien de confirmation).
+  http.post(`${API}/users/me/email`, async ({ request }) => {
     await wait();
-    const { email, password } = (await request.json()) as { email: string; password: string };
-    const fields: Record<string, string[]> = {};
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-      fields.email = ['Cette adresse n’est pas valide.'];
-    else if (email === db.email) fields.email = ['C’est déjà votre adresse.'];
-    else if (email === 'lea@exemple.fr')
-      fields.email = ['Cette adresse est déjà utilisée par un autre compte.'];
-    if (password !== db.password) fields.password = ['Mot de passe incorrect.'];
-    if (Object.keys(fields).length)
-      return err(400, 'validation_error', 'Certains champs sont invalides.', fields);
-    // Le changement ne prend effet qu'après le clic sur le lien envoyé à la nouvelle adresse.
-    return new HttpResponse(null, { status: 202 });
+    const { email, current_password } = (await request.json()) as Record<string, string>;
+    if (current_password !== db.password)
+      return err(400, 'validation_error', 'Some fields are invalid.', {
+        current_password: ['Wrong password.'],
+      });
+    if (email === 'lea@exemple.fr')
+      return err(409, 'conflict', 'This email is already in use.', {
+        email: ['This email is already in use.'],
+      });
+    db.email = email ?? db.email;
+    return HttpResponse.json(meProfile());
   }),
+  // Proposition du front, pas encore dans le back : le formulaire s'en passe s'il manque.
   http.get(`${API}/usernames/:username`, async ({ params }) => {
     await delay(400);
     const name = String(params.username).toLowerCase();
@@ -190,40 +221,17 @@ export const handlers = [
       name === 'admin' || [...db.users.keys()].some((u) => u.toLowerCase() === name && u !== ME);
     return HttpResponse.json({ available: !taken });
   }),
-  http.patch(`${API}/me/username`, async ({ request }) => {
+  http.post(`${API}/users/me/password`, async ({ request }) => {
     await wait();
-    const { username } = (await request.json()) as { username: string };
-    if (!/^\w{3,20}$/.test(username))
-      return err(400, 'validation_error', 'Nom invalide.', {
-        username: ['3 à 20 caractères : lettres, chiffres et _'],
-      });
-    if (db.users.has(username) && username !== ME)
-      return err(409, 'username_taken', 'Ce nom est déjà pris.', {
-        username: [`@${username} est déjà pris.`],
-      });
-    // La maquette garde @aboumall comme identifiant de session : on ne change que l'affichage.
-    return HttpResponse.json({ ...meProfile(), username });
-  }),
-  http.patch(`${API}/me/privacy`, async ({ request }) => {
-    await wait();
-    const body = (await request.json()) as {
-      is_private?: boolean;
-      likes_visibility?: 'public' | 'followers' | 'private';
-      reposts_visibility?: 'public' | 'followers' | 'private';
-    };
-    const u = getUser(ME)!;
-    if (body.is_private === false && u.is_private)
-      // §3.1 : en passant public, les demandes en attente sont acceptées.
-      for (const r of pendingRequests()) db.follows.set(`${r}>${ME}`, 'accepted');
-    Object.assign(u, body);
-    return HttpResponse.json(meProfile());
-  }),
-  http.post(`${API}/me/password`, async ({ request }) => {
-    await wait();
-    const { current_password, new_password } = (await request.json()) as Record<string, string>;
+    const { current_password, new_password, new_password_confirm } =
+      (await request.json()) as Record<string, string>;
     if (current_password !== db.password)
-      return err(400, 'validation_error', 'Mot de passe incorrect.', {
-        current_password: ['Mot de passe actuel incorrect.'],
+      return err(400, 'validation_error', 'Some fields are invalid.', {
+        current_password: ['Wrong password.'],
+      });
+    if (new_password !== new_password_confirm)
+      return err(400, 'validation_error', 'Some fields are invalid.', {
+        new_password_confirm: ['Passwords do not match.'],
       });
     db.password = new_password ?? db.password;
     return new HttpResponse(null, { status: 204 });

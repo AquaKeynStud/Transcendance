@@ -34,15 +34,15 @@ function ProfileForm({ me }: { me: Me }) {
 
   const avatar = useMutation({
     mutationFn: (blob: Blob | null) => {
-      if (!blob) return api<Me>('/me/avatar', { method: 'DELETE' });
+      if (!blob) return api<Me>('/users/me/avatar', { method: 'DELETE' });
       const form = new FormData();
       form.append('avatar', blob, 'avatar.jpg');
-      return api<Me>('/me/avatar', { method: 'POST', body: form });
+      return api<Me>('/users/me/avatar', { method: 'PUT', body: form });
     },
   });
   const profile = useMutation({
     mutationFn: (body: { display_name: string; bio: string }) =>
-      api<Me>('/me', { method: 'PATCH', body }),
+      api<Me>('/users/me', { method: 'PATCH', body }),
   });
 
   const dirty = name !== orig.name || bio !== orig.bio;
@@ -84,7 +84,7 @@ function ProfileForm({ me }: { me: Me }) {
     <SettingsSection title="Profil" sub="Visible par tout le monde, visiteurs compris">
       <Block title="Photo de profil">
         <div className="flex items-center gap-5">
-          <Avatar name={me.display_name} src={me.avatar} size="xxl" />
+          <Avatar name={me.display_name || me.username} src={me.avatar} size="xxl" />
           <div>
             <div className="flex flex-wrap gap-2">
               <input

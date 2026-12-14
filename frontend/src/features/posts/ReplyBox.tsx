@@ -132,7 +132,13 @@ export function ReplyBox({
         </div>
       )}
       <div className="flex items-end gap-2">
-        <Avatar name={me.display_name} src={me.avatar} size="sm" online className="mb-[3px]" />
+        <Avatar
+          name={me.display_name || me.username}
+          src={me.avatar}
+          size="sm"
+          online
+          className="mb-[3px]"
+        />
         <div className="flex min-h-10 min-w-0 flex-1 items-end rounded-[20px] border border-card-line bg-well pr-1 pl-4 focus-within:border-text">
           <label htmlFor={`reply-${post.id}`} className="sr-only">
             {placeholder}

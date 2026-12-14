@@ -19,26 +19,45 @@ export type UserSummary = {
   is_online: boolean | null;
 };
 
-/** Page profil (ACC-01). */
+/**
+ * Page profil (ACC-01). Les noms suivent `PublicProfileSerializer` du back. Les champs marqués
+ * « pas encore dans le back » sont complétés par `toProfile` (features/social/api.ts).
+ */
 export type Profile = UserSummary & {
-  created_at: string;
-  posts_count: number;
-  followers_count: number;
+  date_joined: string;
+  post_count: number;
+  follower_count: number;
   following_count: number;
-  friends_count: number;
+  /** Pas encore dans le back : null tant qu'il ne le renvoie pas. */
+  friends_count: number | null;
+  /** Pas encore dans le back. */
   likes_visibility: Visibility;
+  /** Pas encore dans le back. */
   reposts_visibility: Visibility;
-  /** Posts, réponses, médias et listes visibles par moi (§3.1). */
+  /** Posts, réponses, médias et listes visibles par moi (§3.1). Pas encore dans le back. */
   can_see_content: boolean;
+  /** Pas encore dans le back. */
   can_see_likes: boolean;
+  /** Pas encore dans le back. */
   can_see_reposts: boolean;
 };
 
-/** L'user connecté. */
-export type Me = Profile & {
+/** L'user connecté : `MeSerializer` du back (login, register, /auth/me/, /users/me/). */
+export type Me = {
+  id: number;
+  username: string;
   email: string;
+  /** Peut être vide : afficher alors le username. */
+  display_name: string;
+  bio: string;
+  avatar: string | null;
   role: 'user' | 'admin';
-  pending_requests_count: number;
+  is_private: boolean;
+  likes_visibility: Visibility;
+  reposts_visibility: Visibility;
+  date_joined: string;
+  /** Demandes d'abonnement reçues. Pas encore dans le back. */
+  pending_requests_count?: number;
 };
 
 export type Media = {

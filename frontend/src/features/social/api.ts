@@ -6,14 +6,57 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { useMe } from '@/lib/session';
 import type { CursorPage, FollowRequest, Profile, UserSummary } from '@/lib/types';
 
 export type ListKind = 'followers' | 'following' | 'friends';
 
+/** Champs du profil que `PublicProfileSerializer` ne renvoie pas encore. */
+type Missing =
+  | 'id'
+  | 'relation'
+  | 'follows_me'
+  | 'is_online'
+  | 'friends_count'
+  | 'likes_visibility'
+  | 'reposts_visibility'
+  | 'can_see_content'
+  | 'can_see_likes'
+  | 'can_see_reposts';
+
+/** Profil tel que le back le renvoie aujourd'hui (`GET /users/{username}/`). */
+export type ApiProfile = Omit<Profile, Missing> & Partial<Pick<Profile, Missing>>;
+
+/**
+ * Complète le profil du back avec des valeurs prudentes pour ce qu'il ne renvoie pas encore :
+ * pas de relation connue, pas de statut en ligne, contenu visible seulement s'il est public
+ * ou si c'est mon compte. Les valeurs renvoyées par l'API (ou par MSW) gardent la priorité.
+ */
+export function toProfile(raw: ApiProfile, viewer?: string | null): Profile {
+  const isMe = !!viewer && viewer.toLowerCase() === raw.username.toLowerCase();
+  const canSee = raw.can_see_content ?? (isMe || !raw.is_private);
+  return {
+    ...raw,
+    id: raw.id ?? 0,
+    display_name: raw.display_name || raw.username,
+    relation: raw.relation ?? 'none',
+    follows_me: raw.follows_me ?? false,
+    is_online: raw.is_online ?? null,
+    friends_count: raw.friends_count ?? null,
+    likes_visibility: raw.likes_visibility ?? 'public',
+    reposts_visibility: raw.reposts_visibility ?? 'public',
+    can_see_content: canSee,
+    can_see_likes: raw.can_see_likes ?? canSee,
+    can_see_reposts: raw.can_see_reposts ?? canSee,
+  };
+}
+
 export function useProfile(username: string) {
+  const { data: me } = useMe();
   return useQuery({
     queryKey: ['profile', username],
-    queryFn: () => api<Profile>(`/users/${username}`),
+    queryFn: () => api<ApiProfile>(`/users/${encodeURIComponent(username)}`),
+    select: (raw) => toProfile(raw, me?.username),
   });
 }
 
