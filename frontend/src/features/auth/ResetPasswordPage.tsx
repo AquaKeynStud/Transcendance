@@ -9,7 +9,7 @@ import { PasswordInput, PasswordRules } from '@/design-system/Password';
 import { Spinner } from '@/design-system/Spinner';
 import { api, ApiError } from '@/lib/api';
 import { newPasswordRules } from '@/lib/password';
-import { meKey } from '@/lib/session';
+import { setSession } from '@/lib/session';
 import type { LoginState } from '@/features/auth/LoginPage';
 import { AuthCard, AuthHead } from '@/features/auth/ui';
 
@@ -77,8 +77,7 @@ function ResetForm({ token, username }: { token: string; username: string }) {
     reset.mutate(undefined, {
       onSuccess: () => {
         // Le backend ferme toutes les sessions du compte, celle-ci comprise
-        qc.clear();
-        qc.setQueryData(meKey, null);
+        setSession(qc, null);
         navigate('/login', { replace: true, state: { passwordReset: true } satisfies LoginState });
       },
       onError: (err) => {

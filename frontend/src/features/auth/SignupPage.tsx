@@ -9,7 +9,7 @@ import { PasswordInput, PasswordRules } from '@/design-system/Password';
 import { Spinner } from '@/design-system/Spinner';
 import { api, ApiError } from '@/lib/api';
 import { EMAIL_RE, newPasswordRules, USERNAME_RE } from '@/lib/password';
-import { meKey, safeNext } from '@/lib/session';
+import { safeNext, setSession } from '@/lib/session';
 import type { Me } from '@/lib/types';
 import { useUsernameCheck } from '@/lib/useUsernameCheck';
 import { AuthCard, AuthFoot, AuthHead, Button42, linkClass, Sep } from '@/features/auth/ui';
@@ -98,8 +98,7 @@ export function SignupPage() {
     register.mutate(undefined, {
       onSuccess: (me) => {
         // Même règle qu'à la connexion : rien de ce qui a été lu en visiteur n'est gardé.
-        qc.clear();
-        qc.setQueryData(meKey, me);
+        setSession(qc, me);
         toast(`Bienvenue, @${me.username}`);
         navigate(next, { replace: true });
       },
