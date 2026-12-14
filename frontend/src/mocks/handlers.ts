@@ -21,6 +21,7 @@ import {
 } from '@/mocks/db';
 import { authHandlers, viewer } from '@/mocks/auth';
 import { dmHandlers } from '@/mocks/dm';
+import { notificationHandlers } from '@/mocks/notifications';
 
 // Handlers MSW : ils suivent le contrat de docs/SPEC_TECH.md (§2, §3) en attendant l'OpenAPI.
 // Les routes de l'API sont des propositions du front : voir .context/2026-11-24_pages-s3-s4.md.
@@ -49,6 +50,7 @@ export const handlers = [
   // ------------------------------------------------------------ Session (§2)
   ...authHandlers,
   ...dmHandlers,
+  ...notificationHandlers,
   http.get(`${API}/auth/csrf`, () => new HttpResponse(null, { status: 204 })),
   http.get(`${API}/auth/me`, async () => {
     await delay(150);
