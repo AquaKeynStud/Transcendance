@@ -6,6 +6,7 @@ import {
   Pencil,
   Repeat2,
   Trash2,
+  Users,
   UserMinus,
   UserPlus,
 } from 'lucide-react';
@@ -20,7 +21,8 @@ import { useLoginPrompt, type GuestAction } from '@/lib/login-prompt';
 import { useMe } from '@/lib/session';
 import type { FeedItem } from '@/lib/types';
 import { postUrl, profileUrl } from '@/lib/urls';
-import { copyPostLink, useDeletePost, useToggle } from '@/features/posts/api';
+import { copyPostLink, useDeletePost, useToggle, type EngagementKind } from '@/features/posts/api';
+import { EngagementModal } from '@/features/posts/EngagementModal';
 import { useComposer } from '@/features/posts/composer-context';
 import { MediaGrid } from '@/features/posts/MediaGrid';
 import { Linkified } from '@/features/posts/Linkified';
@@ -121,6 +123,7 @@ export function PostCard({
   const remove = useDeletePost(me?.username ?? '');
   const followAction = useFollowAction();
   const [expanded, setExpanded] = useState(!!full);
+  const [engagement, setEngagement] = useState<EngagementKind | null>(null);
   const article = useRef<HTMLElement>(null);
   const text = useRef<HTMLParagraphElement>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -168,15 +171,22 @@ export function PostCard({
       () => toast('Impossible de copier le lien', { type: 'error' }),
     );
 
+  const reactions: MenuItem = {
+    icon: Users,
+    label: 'Voir les réactions',
+    onSelect: () => setEngagement(post.likes_count || !post.reposts_count ? 'likes' : 'reposts'),
+  };
   const menu: MenuItem[] = mine
     ? [
         { icon: Pencil, label: 'Modifier', onSelect: () => composer.open({ mode: 'edit', post }) },
         { icon: Link2, label: 'Copier le lien', onSelect: copy },
+        reactions,
         '-',
         { icon: Trash2, label: 'Supprimer', danger: true, onSelect: () => void askDelete() },
       ]
     : [
         { icon: Link2, label: 'Copier le lien', onSelect: copy },
+        reactions,
         ...(me
           ? [
               {
@@ -300,6 +310,27 @@ export function PostCard({
       )}
       <MediaGrid ref={grid} media={post.media} />
 
+      {full && (post.likes_count > 0 || post.reposts_count > 0) && (
+        <div className="mt-3 flex gap-4 border-y border-line py-2.5 text-sm text-text-3">
+          {(['reposts', 'likes'] as const).map((k) => {
+            const n = k === 'likes' ? post.likes_count : post.reposts_count;
+            if (!n) return null;
+            const word = k === 'likes' ? 'J’aime' : n > 1 ? 'republications' : 'republication';
+            return (
+              <button
+                key={k}
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => setEngagement(k)}
+                className="hover:underline hover:underline-offset-3"
+              >
+                <b className="font-bold text-text tabular-nums">{fmtCount(n)}</b> {word}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <footer className="mt-3 -ml-2 flex gap-6 max-sm:justify-between max-sm:gap-3">
         <Action
           label="Commentaires"
@@ -344,6 +375,12 @@ export function PostCard({
           onClick={() => (me ? like.mutate({ post, on: !post.liked }) : needLogin('like'))}
         />
       </footer>
+      <EngagementModal
+        post={post}
+        kind={engagement}
+        onKind={setEngagement}
+        onClose={() => setEngagement(null)}
+      />
     </article>
   );
 }
