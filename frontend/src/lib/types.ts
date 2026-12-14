@@ -97,3 +97,34 @@ export type ApiErrorBody = {
     details?: Record<string, unknown>;
   };
 };
+
+/** Un message privé (DM-01) : texte seul, 1 000 caractères au plus. */
+export type Message = {
+  id: number;
+  conversation_id: number;
+  /** Username de l'expéditeur. */
+  sender: string;
+  content: string;
+  created_at: string;
+  /** null tant que le destinataire ne l'a pas lu. */
+  read_at: string | null;
+};
+
+/** Une conversation à deux (DM-01 à 03), vue par l'user connecté. */
+export type Conversation = {
+  id: number;
+  /** Le correspondant. `is_online` suit les règles d'ACC-07 (DM-05). */
+  other: UserSummary;
+  /** pending : demande de message (§4.8), tant que le destinataire ne l'a pas acceptée. */
+  status: 'pending' | 'accepted';
+  /** La demande vient de moi : elle attend la réponse du correspondant. */
+  requested_by_me: boolean;
+  last_message: Message | null;
+  unread_count: number;
+  updated_at: string;
+  /** DM-07 : false si le correspondant est banni ou m'a bloqué. */
+  can_write: boolean;
+};
+
+/** Pastille de la nav : conversations non lues et demandes reçues. */
+export type DmUnread = { conversations: number; requests: number };

@@ -24,6 +24,7 @@ import { useMe } from '@/lib/session';
 import { profileUrl } from '@/lib/urls';
 import { useComposer } from '@/features/posts/composer-context';
 import { useSignOut } from '@/features/auth/useSignOut';
+import { useDmUnread } from '@/features/dm/api';
 
 type Item = {
   to: string;
@@ -32,6 +33,8 @@ type Item = {
   end?: boolean;
   className?: string;
   badge?: number;
+  /** Ce que compte la pastille, pour les lecteurs d'écran. */
+  badgeLabel?: string;
 };
 
 const primary: Item[] = [
@@ -49,7 +52,15 @@ const secondary: Item[] = [
   { to: '/settings', label: 'Paramètres', icon: Settings },
 ];
 
-function NavItem({ to, label, icon: Icon, end, className = '', badge }: Item) {
+function NavItem({
+  to,
+  label,
+  icon: Icon,
+  end,
+  className = '',
+  badge,
+  badgeLabel = 'en attente',
+}: Item) {
   return (
     <NavLink
       to={to}
@@ -68,7 +79,7 @@ function NavItem({ to, label, icon: Icon, end, className = '', badge }: Item) {
           {!!badge && (
             <Badge className="absolute top-1 left-[26px]">
               {badge}
-              <span className="sr-only"> en attente</span>
+              <span className="sr-only"> {badgeLabel}</span>
             </Badge>
           )}
         </>
@@ -111,8 +122,15 @@ export function Sidebar() {
   const { data: me } = useMe();
   const composer = useComposer();
   const { signOut, pending } = useSignOut();
+  const { data: unread } = useDmUnread();
+  const dm = (unread?.conversations ?? 0) + (unread?.requests ?? 0);
   const items = me
-    ? [...primary, { to: profileUrl(me.username), label: 'Profil', icon: User, end: false }]
+    ? [
+        ...primary.map((i) =>
+          i.to === '/messages' ? { ...i, badge: dm, badgeLabel: 'conversations non lues' } : i,
+        ),
+        { to: profileUrl(me.username), label: 'Profil', icon: User, end: false },
+      ]
     : primary.filter((i) => i.to === '/explore' || i.to === '/search');
   return (
     <aside
