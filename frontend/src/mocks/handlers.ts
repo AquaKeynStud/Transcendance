@@ -3,6 +3,7 @@ import type { FeedItem, Media, UserSummary } from '@/lib/types';
 import {
   canSeePost,
   db,
+  engagedBy,
   exploreFeed,
   followingFeed,
   getUser,
@@ -344,6 +345,16 @@ export const handlers = [
         .map((r) => serialize(v, r)),
     );
   }),
+  // LIKE-02 : qui a liké, qui a republié. Lisible par les visiteurs, filtré selon §3.2.
+  ...(['likes', 'reposts'] as const).map((kind) =>
+    http.get(`${API}/posts/:id/${kind}`, async ({ params, request }) => {
+      await wait();
+      const v = viewer();
+      const p = db.posts.get(Number(params.id));
+      if (!p || p.deleted || !canSeePost(v, p)) return notFound();
+      return page<UserSummary>(request, engagedBy(v, p, kind));
+    }),
+  ),
   http.patch(`${API}/posts/:id`, async ({ params, request }) => {
     await wait();
     const p = db.posts.get(Number(params.id));
