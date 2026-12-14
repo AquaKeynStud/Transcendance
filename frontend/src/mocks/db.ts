@@ -523,6 +523,14 @@ for (const [u, p, min] of [
   ['lea_n', 1, 4],
   ['lea_n', 22, 7 * H],
   ['jade', 4, 55],
+  // Liste des J'aime du post 4 (LIKE-02) : Léa montre ses J'aime à ses abonnés (visible),
+  // Mehdi les garde pour lui et Camille est privée sans que je la suive (cachés).
+  ['theok', 4, 40],
+  ['lea_n', 4, 35],
+  ['mehdi', 4, 30],
+  ['camille', 4, 25],
+  ['sami', 4, 20],
+  ['hugo', 4, 15],
 ] as const)
   db.likes.set(`${u}:${p}`, ago(min));
 for (const [u, p, min] of [
@@ -722,6 +730,24 @@ export function exploreFeed(viewer: string | null) {
     .filter((p) => !p.parent && !p.deleted && !db.users.get(p.author)?.is_private)
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((p) => item(viewer, p));
+}
+
+/**
+ * LIKE-02 : comptes qui ont liké (ou republié) un post, du plus récent au plus ancien.
+ * Chacun n'apparaît que si sa visibilité le permet (§3.2) ; le compteur, lui, compte tout le monde.
+ */
+export function engagedBy(viewer: string | null, p: PostRow, kind: 'likes' | 'reposts') {
+  const map = kind === 'likes' ? db.likes : db.reposts;
+  return [...map]
+    .filter(([k]) => k.endsWith(`:${p.id}`))
+    .map(([k, date]) => ({ date, u: db.users.get(k.split(':')[0]!)! }))
+    .filter(
+      ({ u }) =>
+        u &&
+        canSeeActivity(viewer, u, kind === 'likes' ? u.likes_visibility : u.reposts_visibility),
+    )
+    .sort(byDate)
+    .map(({ u }) => summary(viewer, u));
 }
 
 /** Onglets du profil (ACC-02). */

@@ -8,7 +8,7 @@ import {
 } from '@tanstack/react-query';
 import { useToast } from '@/design-system/feedback';
 import { api, ApiError } from '@/lib/api';
-import type { CursorPage, FeedItem, Post } from '@/lib/types';
+import type { CursorPage, FeedItem, Post, UserSummary } from '@/lib/types';
 
 export type FeedKind = 'following' | 'explore';
 export type ProfileTab = 'posts' | 'replies' | 'media' | 'likes' | 'reposts';
@@ -133,6 +133,18 @@ export function refreshMyLists(qc: QueryClient, username: string) {
   void qc.invalidateQueries({ queryKey: ['me'] });
 }
 
+export type EngagementKind = 'likes' | 'reposts';
+
+/** Comptes qui ont liké ou republié un post (LIKE-02), filtrés par le back selon §3.2. */
+export const usePostUsers = (id: number, kind: EngagementKind, enabled = true) =>
+  useInfiniteQuery({
+    queryKey: ['post-users', id, kind],
+    queryFn: ({ pageParam }) => api<CursorPage<UserSummary>>(pageParam ?? `/posts/${id}/${kind}`),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next,
+    enabled,
+  });
+
 /** J'aime et Republier (LIKE-01, REPOST-01) : mise à jour immédiate, annulée si l'API refuse. */
 export function useToggle(kind: 'like' | 'repost') {
   const qc = useQueryClient();
@@ -146,6 +158,7 @@ export function useToggle(kind: 'like' | 'repost') {
       updatePost(qc, post.id, (p) => ({ ...p, [flag]: on, [counter]: p[counter] + (on ? 1 : -1) })),
     onSuccess: (post, { on }) => {
       updatePost(qc, post.id, () => post);
+      void qc.invalidateQueries({ queryKey: ['post-users', post.id, `${kind}s`] });
       if (kind === 'repost') {
         toast(on ? 'Republié sur votre profil' : 'Republication annulée');
         void qc.invalidateQueries({ queryKey: ['user-tab'], refetchType: 'none' });

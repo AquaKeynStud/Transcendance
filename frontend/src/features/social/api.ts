@@ -46,7 +46,15 @@ export function useSuggestions() {
 
 /** Tout ce qui dépend des relations : profils, listes, fils, suggestions, session. */
 export function refreshSocial(qc: QueryClient) {
-  for (const key of ['profile', 'user-list', 'user-tab', 'suggestions', 'me', 'requests'])
+  for (const key of [
+    'profile',
+    'user-list',
+    'post-users',
+    'user-tab',
+    'suggestions',
+    'me',
+    'requests',
+  ])
     void qc.invalidateQueries({ queryKey: [key] });
   void qc.invalidateQueries({ queryKey: ['feed', 'following'] });
 }
