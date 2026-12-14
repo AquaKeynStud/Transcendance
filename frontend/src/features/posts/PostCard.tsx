@@ -19,34 +19,14 @@ import { dateTime, fmtCount, timeAgo } from '@/lib/format';
 import { useLoginPrompt, type GuestAction } from '@/lib/login-prompt';
 import { useMe } from '@/lib/session';
 import type { FeedItem } from '@/lib/types';
-import { profileUrl } from '@/lib/urls';
+import { postUrl, profileUrl } from '@/lib/urls';
 import { copyPostLink, useDeletePost, useToggle } from '@/features/posts/api';
 import { useComposer } from '@/features/posts/composer-context';
 import { MediaGrid } from '@/features/posts/MediaGrid';
+import { Linkified } from '@/features/posts/Linkified';
 import { useClamp } from '@/features/posts/useClamp';
+import { useComments } from '@/features/posts/comments-context';
 import { useFollowAction } from '@/features/social/useFollowAction';
-
-/** Texte du post : les @mentions connues deviennent des liens vers le profil (POST-05). */
-function Linkified({ text, mentions }: { text: string; mentions: string[] }) {
-  const parts: ReactNode[] = [];
-  let last = 0;
-  for (const m of text.matchAll(/@(\w{3,20})/g)) {
-    if (!mentions.includes(m[1]!)) continue;
-    parts.push(text.slice(last, m.index));
-    parts.push(
-      <Link
-        key={m.index}
-        to={profileUrl(m[1]!)}
-        className="font-semibold text-link hover:underline hover:underline-offset-3"
-      >
-        @{m[1]}
-      </Link>,
-    );
-    last = m.index + m[0].length;
-  }
-  parts.push(text.slice(last));
-  return <>{parts}</>;
-}
 
 function Action({
   label,
@@ -56,6 +36,9 @@ function Action({
   tone,
   disabled,
   title,
+  active,
+  expanded,
+  dataId,
   onClick,
 }: {
   label: string;
@@ -65,6 +48,10 @@ function Action({
   tone?: 'like' | 'repost';
   disabled?: boolean;
   title?: string;
+  /** Commentaires ouverts : icône remplie et disque gris. */
+  active?: boolean;
+  expanded?: boolean;
+  dataId?: number;
   onClick: () => void;
 }) {
   return (
@@ -72,12 +59,15 @@ function Action({
       type="button"
       aria-label={`${label} : ${count}`}
       aria-pressed={pressed}
+      aria-expanded={expanded}
+      data-comments-btn={dataId}
       disabled={disabled}
       title={title}
       onClick={onClick}
       className={cx(
         'group/act inline-flex items-center gap-0.5 text-caption text-text-3 tabular-nums transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45',
         !disabled && !tone && 'hover:text-text',
+        active && 'text-text',
         tone === 'like' && (pressed ? 'text-like' : 'enabled:hover:text-like'),
         tone === 'repost' && (pressed ? 'text-repost' : 'enabled:hover:text-repost'),
       )}
@@ -86,6 +76,7 @@ function Action({
         className={cx(
           'grid size-[34px] place-items-center rounded-full transition-colors duration-150 [&>svg]:transition-transform [&>svg]:duration-200 active:[&>svg]:scale-125',
           !disabled && !tone && 'group-hover/act:bg-hover',
+          active && 'bg-hover',
           !disabled && tone === 'like' && 'group-hover/act:bg-like/12',
           !disabled && tone === 'repost' && 'group-hover/act:bg-repost/12',
         )}
@@ -97,9 +88,29 @@ function Action({
   );
 }
 
-/** PostCard (18) : contexte, en-tête, titre, texte coupé au budget du fil, médias, actions. */
-export function PostCard({ item, isNew }: { item: FeedItem; isNew?: boolean }) {
+/**
+ * PostCard (18) : contexte, en-tête, titre, texte coupé au budget du fil, médias, actions.
+ * La bulle ouvre le panneau des commentaires ; le titre et la date mènent à la page du post.
+ */
+export function PostCard({
+  item,
+  isNew,
+  full,
+  hideContext,
+  onReply,
+}: {
+  item: FeedItem;
+  isNew?: boolean;
+  /** Post entier, sans « Voir plus » (page d'un post). */
+  full?: boolean;
+  /** Sans « En réponse à » (réponses listées sous leur parent). */
+  hideContext?: boolean;
+  /** Remplace l'ouverture du panneau par la bulle (ex. aller au champ de réponse de la page). */
+  onReply?: () => void;
+}) {
   const { post, reposted_by } = item;
+  const comments = useComments();
+  const isOpen = comments.openId === post.id;
   const { data: me } = useMe();
   const loginPrompt = useLoginPrompt();
   const toast = useToast();
@@ -109,7 +120,7 @@ export function PostCard({ item, isNew }: { item: FeedItem; isNew?: boolean }) {
   const repost = useToggle('repost');
   const remove = useDeletePost(me?.username ?? '');
   const followAction = useFollowAction();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(!!full);
   const article = useRef<HTMLElement>(null);
   const text = useRef<HTMLParagraphElement>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -122,7 +133,8 @@ export function PostCard({ item, isNew }: { item: FeedItem; isNew?: boolean }) {
   const shell = cx(
     'relative rounded-md px-5 py-4 transition-colors duration-150 hover:bg-post-hover max-sm:px-4 max-sm:py-3',
     'after:absolute after:inset-x-5 after:bottom-0 after:h-px after:bg-line after:transition-opacity after:duration-150 max-sm:after:inset-x-4',
-    'hover:after:opacity-0 [&:has(+_*:hover)]:after:opacity-0',
+    'hover:after:opacity-0 [&:has(+_*:hover)]:after:opacity-0 [&:has(+_.is-open)]:after:opacity-0',
+    isOpen && 'is-open bg-hover after:opacity-0 hover:bg-hover',
     isNew && 'animate-flash',
   );
 
@@ -196,7 +208,8 @@ export function PostCard({ item, isNew }: { item: FeedItem; isNew?: boolean }) {
           </Link>
         </div>
       ) : (
-        post.parent && (
+        post.parent &&
+        !hideContext && (
           <div className="mb-2 flex items-center gap-1.5 text-caption font-bold text-text-3">
             <MessageCircle aria-hidden size={16} />
             {post.parent.author_username ? (
@@ -230,9 +243,11 @@ export function PostCard({ item, isNew }: { item: FeedItem; isNew?: boolean }) {
               <Lock aria-label="Compte privé" size={14} className="ml-1 inline align-[-2px]" />
             )}
             {' · '}
-            <time dateTime={post.created_at} title={dateTime(post.created_at)}>
-              {timeAgo(post.created_at)}
-            </time>
+            <Link to={postUrl(post.id)} className="hover:underline">
+              <time dateTime={post.created_at} title={dateTime(post.created_at)}>
+                {timeAgo(post.created_at)}
+              </time>
+            </Link>
             {post.edited_at && (
               <>
                 {' · '}
@@ -255,7 +270,9 @@ export function PostCard({ item, isNew }: { item: FeedItem; isNew?: boolean }) {
           id={`post-${post.id}-title`}
           className="mt-3 text-post-title font-extrabold [overflow-wrap:anywhere]"
         >
-          {post.title}
+          <Link to={postUrl(post.id)} className="hover:underline hover:underline-offset-3">
+            {post.title}
+          </Link>
         </h3>
       )}
       {post.content && (
@@ -285,14 +302,21 @@ export function PostCard({ item, isNew }: { item: FeedItem; isNew?: boolean }) {
 
       <footer className="mt-3 -ml-2 flex gap-6 max-sm:justify-between max-sm:gap-3">
         <Action
-          label="Réponses"
+          label="Commentaires"
           count={post.replies_count}
-          icon={<MessageCircle aria-hidden size={18} strokeWidth={1.8} />}
-          onClick={() =>
-            me
-              ? toast('Les réponses arrivent avec la page d’un post (S5).', { type: 'info' })
-              : needLogin('reply')
+          active={isOpen}
+          expanded={onReply ? undefined : isOpen}
+          dataId={post.id}
+          icon={
+            <MessageCircle
+              aria-hidden
+              size={18}
+              strokeWidth={isOpen ? 2.2 : 1.8}
+              fill={isOpen ? 'currentColor' : 'none'}
+              fillOpacity={0.15}
+            />
           }
+          onClick={onReply ?? (() => comments.toggle(post))}
         />
         <Action
           label="Republier"

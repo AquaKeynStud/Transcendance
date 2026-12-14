@@ -37,7 +37,6 @@ type PostRow = {
   created_at: string;
   edited_at: string | null;
   deleted: null | 'author' | 'moderation';
-  replies: number;
   /** J'aime et republications de comptes hors maquette (compteurs anonymes, §3.2). */
   extra_likes: number;
   extra_reposts: number;
@@ -199,7 +198,6 @@ function post(
     created_at: ago(minutesAgo),
     edited_at: null,
     deleted: null,
-    replies: 0,
     extra_likes: likes,
     extra_reposts: reposts,
     ...rest,
@@ -219,18 +217,17 @@ post(
   5,
   'Maquettes S3 et S4 terminées',
   'Profil, listes, demandes, paramètres, fil, rédaction, modification et suppression. Testez le menu « … » de ce post : vous pouvez le modifier ou le supprimer. @lea_n @mehdi vos retours sont les bienvenus.',
-  { media: [m('16:9'), m('3:4')], replies: 2, likes: 8, reposts: 1 },
+  { media: [m('16:9'), m('3:4')], likes: 8, reposts: 1 },
 );
 post(
   2,
   'lea_n',
-  12,
+  3 * H,
   'Premier rendu du style « flat lines »',
   'Plus de verre : des aplats, des lignes grises et c’est tout. Une seule image horizontale : l’aperçu prend son format, sur toute la largeur. @aboumall tu valides avant que je pousse la branche ?',
-  { media: [m('16:9')], replies: 12, likes: 85, reposts: 4 },
+  { media: [m('16:9')], likes: 85, reposts: 4 },
 );
 post(3, 'mehdi', 34, 'Retour sur la première semaine de sprint', LONG_MEHDI, {
-  replies: 9,
   likes: 27,
   reposts: 2,
 });
@@ -240,7 +237,7 @@ post(
   60,
   'WebSocket : uniquement pour pousser',
   'Toutes les actions passent par l’API REST. Le WebSocket ne fait que pousser les nouveautés. Une seule couche de permissions, moins de bugs.',
-  { replies: 3, likes: 40, reposts: 9, edited_at: ago(50) },
+  { likes: 40, reposts: 9, edited_at: ago(50) },
 );
 post(5, 'theok', 80, 'Reconnexion', 'Post supprimé par son auteur.', { deleted: 'author' });
 post(
@@ -249,11 +246,10 @@ post(
   2 * H,
   'Un média vertical et deux horizontaux',
   'Il y a un média vertical : l’aperçu garde la hauteur fixe de 260 px, et les horizontaux se calent dessus.',
-  { media: [m('9:16'), m('4:3'), m('16:9')], replies: 5, likes: 32, reposts: 6 },
+  { media: [m('9:16'), m('4:3'), m('16:9')], likes: 32, reposts: 6 },
 );
 post(7, 'ines', 4 * H, 'Train de nuit Paris → Vienne', LONG_INES, {
   media: [m('3:2'), m('3:2')],
-  replies: 2,
   likes: 12,
 });
 post(8, 'jade', 5 * H, 'Spam', '', { deleted: 'moderation' });
@@ -263,7 +259,7 @@ post(
   6 * H,
   'Quatre captures du design system',
   'Quatre images horizontales : la grille entière passe en 4:3.',
-  { media: [m('16:9'), m('16:9'), m('4:3'), m('16:9')], replies: 1, likes: 22, reposts: 3 },
+  { media: [m('16:9'), m('16:9'), m('4:3'), m('16:9')], likes: 22, reposts: 3 },
 );
 post(
   10,
@@ -271,7 +267,7 @@ post(
   8 * H,
   'Démo de la reconnexion WebSocket',
   'Une vidéo est toujours seule (MEDIA-02).',
-  { media: [m('16:9', 'video', 72)], replies: 4, likes: 18, reposts: 2 },
+  { media: [m('16:9', 'video', 72)], likes: 18, reposts: 2 },
 );
 post(
   11,
@@ -287,7 +283,7 @@ post(
   3,
   'Record battu sur le plugin Snake',
   'Quelqu’un a réussi à dépasser 240 ? Je partage la vidéo dès que le plugin est en ligne.',
-  { media: [m('16:9', 'gif')], replies: 7, likes: 31, reposts: 2 },
+  { media: [m('16:9', 'gif')], likes: 31, reposts: 2 },
 );
 post(
   13,
@@ -295,7 +291,7 @@ post(
   20,
   'Première semaine à 42 Lyon',
   'Je découvre transcendance. Les maquettes sont vraiment propres, bravo à l’équipe front.',
-  { replies: 2, likes: 11 },
+  { likes: 11 },
 );
 post(
   14,
@@ -303,7 +299,7 @@ post(
   70,
   'MSW + TanStack Query : une config propre ?',
   'Je cherche une config propre pour mocker la pagination par curseur. Quelqu’un a déjà un handler qui renvoie next correctement ?',
-  { replies: 8, likes: 19, reposts: 1 },
+  { likes: 19, reposts: 1 },
 );
 post(
   15,
@@ -311,7 +307,7 @@ post(
   2 * H,
   'Design system v0.5 : des fonds plus sombres',
   'Fond #0D0F11 en sombre, blanc en clair, et les cartes gardent le même écart. Tous les textes restent au-dessus de 4,5:1. @lea_n tu peux relire la page design system ?',
-  { media: [m('16:9'), m('4:3')], replies: 6, likes: 30, reposts: 2 },
+  { media: [m('16:9'), m('4:3')], likes: 30, reposts: 2 },
 );
 post(
   16,
@@ -319,10 +315,9 @@ post(
   D,
   'Les médias verticaux gardent la hauteur fixe',
   'Une image verticale seule garde sa largeur naturelle. Dès qu’il y a un média vertical, les horizontaux se calent sur la même hauteur.',
-  { media: [m('3:4')], replies: 3, likes: 18, edited_at: ago(20 * H) },
+  { media: [m('3:4')], likes: 18, edited_at: ago(20 * H) },
 );
 post(17, 'aboumall', 3 * D, 'Pourquoi le post entier tient dans 45 % du fil', LONG_ME, {
-  replies: 11,
   likes: 52,
   reposts: 4,
 });
@@ -332,7 +327,7 @@ post(
   5 * D,
   'Vidéo de la démo du fil',
   'Deux minutes maximum, une vidéo toujours seule.',
-  { media: [m('16:9', 'video', 108)], replies: 2, likes: 14, reposts: 1 },
+  { media: [m('16:9', 'video', 108)], likes: 14, reposts: 1 },
 );
 post(
   19,
@@ -340,7 +335,7 @@ post(
   D + 2 * H,
   'Visibilité : la règle du §3',
   'La visibilité d’un post dépend de l’état actuel du compte de son auteur, pas de son état au moment de la publication.',
-  { replies: 6, likes: 24, reposts: 3 },
+  { likes: 24, reposts: 3 },
 );
 post(
   20,
@@ -348,7 +343,7 @@ post(
   D + 5 * H,
   'Deux photos du hackathon',
   'Deux horizontales : aperçu en 4:3 sur toute la largeur.',
-  { media: [m('3:2'), m('4:3')], replies: 3, likes: 17, reposts: 1 },
+  { media: [m('3:2'), m('4:3')], likes: 17, reposts: 1 },
 );
 post(
   21,
@@ -356,7 +351,7 @@ post(
   2 * D,
   'RGPD : ce qu’on exporte',
   'Profil, posts, J’aime, republications, abonnements et messages, dans un JSON lisible.',
-  { replies: 1, likes: 8 },
+  { likes: 8 },
 );
 post(
   22,
@@ -364,7 +359,7 @@ post(
   8 * H,
   'Les pages légales, ce n’est pas qu’une formalité',
   'Il faut un vrai contenu pour la soutenance : données collectées, durée de conservation, droits RGPD, contact.',
-  { replies: 5, likes: 32, reposts: 6 },
+  { likes: 32, reposts: 6 },
 );
 post(
   23,
@@ -380,7 +375,7 @@ post(
   D + 8 * H,
   'Trois photos du hackathon',
   'Une verticale, deux horizontales : les horizontales se calent sur la hauteur fixe.',
-  { media: [m('3:4'), m('4:3'), m('16:9')], replies: 4, likes: 40, reposts: 2 },
+  { media: [m('3:4'), m('4:3'), m('16:9')], likes: 40, reposts: 2 },
 );
 post(
   25,
@@ -388,7 +383,7 @@ post(
   3 * D,
   'nginx + ModSecurity',
   'Premier passage du WAF sur l’API : aucune fausse alerte sur les uploads de médias.',
-  { replies: 2, likes: 15, reposts: 1 },
+  { likes: 15, reposts: 1 },
 );
 post(
   26,
@@ -406,12 +401,12 @@ post(40, 'aboumall', 40, null, 'Oui, et le « Voir plus » se recalcule au redim
 post(
   41,
   'aboumall',
-  6 * H,
+  20,
   null,
   'On garde la pagination par curseur côté fil, c’est plus simple pour le défilement infini.',
   { parent: 3, likes: 2 },
 );
-post(42, 'aboumall', 2 * D, null, 'Le WebSocket ne fait que pousser : ça me va très bien.', {
+post(42, 'aboumall', 45, null, 'Le WebSocket ne fait que pousser : ça me va très bien.', {
   parent: 4,
   media: [m('16:9')],
   likes: 9,
@@ -424,6 +419,101 @@ post(
   'Relu, c’est bon pour moi. Le blanc pur en clair rend vraiment mieux.',
   { parent: 15, likes: 3 },
 );
+
+/** Réponse de départ : pas de titre, et toujours plus récente que son parent. */
+const reply = (
+  id: number,
+  author: string,
+  minutesAgo: number,
+  parent: number,
+  content: string,
+  o: Partial<PostRow> & { likes?: number } = {},
+) => post(id, author, minutesAgo, null, content, { parent, ...o });
+
+// Commentaires du post de Léa (maquette v11, `?comments`) : fils dépliables et une réponse de 3e niveau.
+reply(
+  50,
+  'hugo',
+  10,
+  2,
+  'Validé pour moi. Les lignes raccourcies rendent le fil beaucoup plus aéré.',
+  { likes: 23 },
+);
+reply(51, 'lea_n', 8, 50, 'Merci ! Je pousse la branche ce soir.', { likes: 5 });
+reply(52, 'theok', 6, 50, '@hugo d’accord, mais on garde le thème clair ?', { likes: 2 });
+reply(53, 'jade', 4, 50, 'Oui, les deux thèmes restent, c’est dans la spec.', { likes: 1 });
+reply(54, 'aboumall', 3, 51, 'Pense à rebaser sur frontend avant, il y a eu les tokens.');
+reply(
+  55,
+  'theok',
+  25,
+  2,
+  'Le survol arrondi est subtil, j’aime bien. Peut-être un poil plus visible en thème clair ?',
+  { likes: 12 },
+);
+reply(56, 'jade', 20, 55, 'Pareil, en clair on le voit à peine.', { likes: 3 });
+reply(57, 'lea_n', 18, 55, 'Noté, je monte à 5 % en clair.', { likes: 4 });
+reply(58, 'sami', 39, 2, 'Rendu sur mon écran 1080p, rien à redire :', {
+  media: [m('16:9')],
+  likes: 7,
+});
+reply(
+  59,
+  'jade',
+  60,
+  2,
+  'Pensez au contraste du texte discret (#8A9096) pour l’accessibilité. Il faut au moins 4,5:1 sur le fond pour le texte courant, et 3:1 pour les gros titres et les icônes. J’ai vérifié rapidement avec l’outil de Chrome : le texte discret passe sur le fond de page, mais il faut refaire le test sur les cartes, qui sont plus claires, et dans le thème clair.',
+  { likes: 30 },
+);
+reply(60, 'lea_n', 55, 59, '4,9:1 sur #16181C, ça passe de justesse.', { likes: 6 });
+reply(61, 'mehdi', 2 * H, 2, 'Hâte de voir la page d’un post avec ce style.', { likes: 3 });
+// Ailleurs
+reply(
+  62,
+  'lea_n',
+  4,
+  1,
+  'Super ! Je regarde les paramètres demain matin. @mehdi tu prends le profil ?',
+  { likes: 2 },
+);
+reply(63, 'mehdi', 2, 62, 'Oui, je relis le profil et les listes.');
+reply(
+  64,
+  'theok',
+  15,
+  3,
+  'Pour la reconnexion, je propose un backoff exponentiel plafonné à 30 s.',
+  { likes: 6 },
+);
+reply(65, 'lea_n', 10, 3, 'Les tickets médias sont découpés : upload et affichage séparés.', {
+  likes: 3,
+});
+reply(66, 'jade', 40, 4, 'Et ça évite de dupliquer les règles de visibilité dans les consumers.', {
+  likes: 5,
+});
+reply(67, 'yanis', 2, 12, '198 pour moi, je suis loin…');
+reply(68, 'sami', 1, 12, 'Le plugin tourne déjà en local chez moi, je te l’envoie.');
+reply(
+  69,
+  'mehdi',
+  60,
+  14,
+  'Le handler doit renvoyer `next` en URL complète, et TanStack Query fait le reste.',
+  { likes: 8 },
+);
+reply(
+  70,
+  'aboumall',
+  50,
+  69,
+  'C’est ce qu’on fait dans `mocks/handlers.ts` : le curseur est un simple décalage.',
+  { likes: 2 },
+);
+// Les réponses d'un post supprimé restent visibles (§4.4.1).
+reply(71, 'jade', 75, 5, 'La reconnexion marche chez moi depuis ce matin.', { likes: 2 });
+// Réponse d'un compte privé (Inès, que je suis) : visible seulement par ses abonnés (§3.1).
+reply(72, 'ines', 60, 7, 'Pour ceux qui demandent : réservation 3 mois à l’avance.', { likes: 1 });
+reply(73, 'camille', 2 * H, 7, 'Magnifique ! On peut réserver combien de temps avant ?');
 
 // J'aime et republications de la maquette
 for (const [u, p, min] of [
@@ -529,6 +619,12 @@ export const pendingRequests = () =>
     .filter(([k, s]) => s === 'pending' && k.endsWith(`>${ME}`))
     .map(([k]) => k.split('>')[0]!);
 
+/** Réponses directes d'un post, de la plus ancienne à la plus récente (POST-04). */
+export const repliesOf = (id: number) =>
+  [...db.posts.values()]
+    .filter((p) => p.parent === id)
+    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+
 const count = (map: Map<string, string>, id: number) =>
   [...map.keys()].filter((k) => k.endsWith(`:${id}`)).length;
 
@@ -546,7 +642,8 @@ export function serialize(viewer: string | null, p: PostRow): Post {
       ? { id: parent.id, author_username: parent.deleted ? null : parent.author }
       : null,
     created_at: p.created_at,
-    replies_count: p.replies,
+    // Seules les réponses que le viewer peut voir sont comptées (§3.1).
+    replies_count: repliesOf(p.id).filter((r) => canSeePost(viewer, r)).length,
   };
   if (p.deleted)
     return {

@@ -19,12 +19,15 @@ export function PostList({
   empty,
   end,
   label,
+  hideContext,
 }: {
   query: Query;
   empty: ReactNode;
   /** Message sous le dernier post. */
   end?: ReactNode;
   label: string;
+  /** Sans « En réponse à » sur chaque post (réponses listées sous leur parent). */
+  hideContext?: boolean;
 }) {
   const { data, isPending, isError, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } =
     query;
@@ -59,7 +62,7 @@ export function PostList({
   return (
     <div aria-label={label} aria-busy={isFetchingNextPage}>
       {items.map((it) => (
-        <PostCard key={it.key} item={it} />
+        <PostCard key={it.key} item={it} hideContext={hideContext} />
       ))}
       {isFetchingNextPage && (
         <>
