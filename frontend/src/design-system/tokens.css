@@ -59,6 +59,7 @@
   --color-post-hover: var(--post-hover);
   --color-overlay: var(--overlay);
   --color-white: #fff;
+  --color-black: #000;
   --color-transparent: transparent;
   --color-current: currentColor;
 
