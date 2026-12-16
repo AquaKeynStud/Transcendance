@@ -1,6 +1,6 @@
 import { delay, http, HttpResponse } from 'msw';
 import type { AdminUser } from '@/features/admin/api';
-import { db, getUser, isAdmin, item, ME, profile } from '@/mocks/db';
+import { db, getUser, isAdmin, item, ME, profile, serialize, type ModAction } from '@/mocks/db';
 import { viewer } from '@/mocks/auth';
 
 // Administration (ADM-01, ADM-02). Le back n'a pas encore ces routes : ce sont des propositions
@@ -65,6 +65,54 @@ export function numbered<T>(request: Request, all: T[], size = PAGE_SIZE) {
   });
 }
 
+const REASON_MAX = 500;
+
+/** Ajoute une ligne au journal de modération (ADM-08). */
+export function logAction(
+  action: ModAction,
+  target: string,
+  o: { reason?: string; post?: number | null } = {},
+) {
+  db.modLog.unshift({
+    id: db.nextLogId++,
+    admin: viewer(),
+    action,
+    target_username: target,
+    target_post: o.post ?? null,
+    reason: o.reason ?? '',
+    created_at: new Date().toISOString(),
+  });
+}
+
+async function reasonOf(request: Request) {
+  const body = (await request.json().catch(() => ({}))) as { reason?: unknown };
+  return typeof body.reason === 'string' ? body.reason.trim() : '';
+}
+
+/** Règles de SPEC_FONC §4.12 : pas sur soi-même. */
+const self = (username: string) =>
+  username === viewer()
+    ? err(
+        403,
+        'cannot_target_self',
+        'Vous ne pouvez pas faire cette action sur votre propre compte.',
+      )
+    : null;
+
+const tooLong = () =>
+  HttpResponse.json(
+    {
+      error: {
+        code: 'validation_error',
+        message: 'Certains champs sont invalides.',
+        fields: { reason: [`${REASON_MAX} caractères au plus.`] },
+      },
+    },
+    { status: 400 },
+  );
+
+const admins = () => [...db.users.values()].filter((u) => u.role === 'admin');
+
 const fold = (s: string) =>
   s
     .normalize('NFD')
@@ -125,5 +173,138 @@ export const adminHandlers = [
       previous: null,
       results: all.slice(start, start + CURSOR_PAGE),
     });
+  }),
+
+  // ADM-03 : remettre à zéro l'avatar, la bio ou le nom affiché.
+  http.post(`${API}/admin/users/:username/reset`, async ({ params, request }) => {
+    await wait();
+    const no = denied();
+    if (no) return no;
+    const u = getUser(String(params.username));
+    if (!u) return err(404, 'not_found', 'Ce compte n’existe pas.');
+    const body = (await request.json().catch(() => ({}))) as { fields?: unknown; reason?: unknown };
+    const fields = Array.isArray(body.fields)
+      ? body.fields.filter((f): f is 'avatar' | 'bio' | 'display_name' =>
+          ['avatar', 'bio', 'display_name'].includes(String(f)),
+        )
+      : [];
+    if (!fields.length)
+      return err(400, 'validation_error', 'Choisissez au moins un champ à remettre à zéro.');
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (reason.length > REASON_MAX) return tooLong();
+    if (fields.includes('avatar')) u.avatar = null;
+    if (fields.includes('bio')) u.bio = '';
+    if (fields.includes('display_name')) u.display_name = '';
+    logAction('edit_profile', u.username, { reason });
+    return HttpResponse.json(adminUser(u));
+  }),
+
+  // ADM-04 : bannir avec un motif obligatoire. Un admin doit d'abord être rétrogradé.
+  http.post(`${API}/admin/users/:username/ban`, async ({ params, request }) => {
+    await wait();
+    const no = denied() ?? self(String(params.username));
+    if (no) return no;
+    const u = getUser(String(params.username));
+    if (!u) return err(404, 'not_found', 'Ce compte n’existe pas.');
+    if (u.role === 'admin')
+      return err(409, 'cannot_ban_admin', 'Rétrogradez d’abord ce compte pour pouvoir le bannir.');
+    if (u.is_banned) return err(409, 'already_banned', 'Ce compte est déjà banni.');
+    const reason = await reasonOf(request);
+    if (!reason)
+      return HttpResponse.json(
+        {
+          error: {
+            code: 'validation_error',
+            message: 'Certains champs sont invalides.',
+            fields: { reason: ['Le motif est obligatoire.'] },
+          },
+        },
+        { status: 400 },
+      );
+    if (reason.length > REASON_MAX) return tooLong();
+    u.is_banned = true;
+    u.ban_reason = reason;
+    u.online = false;
+    logAction('ban', u.username, { reason });
+    return HttpResponse.json(adminUser(u));
+  }),
+
+  http.post(`${API}/admin/users/:username/unban`, async ({ params }) => {
+    await wait();
+    const no = denied();
+    if (no) return no;
+    const u = getUser(String(params.username));
+    if (!u) return err(404, 'not_found', 'Ce compte n’existe pas.');
+    if (!u.is_banned) return err(409, 'not_banned', 'Ce compte n’est pas banni.');
+    u.is_banned = false;
+    u.ban_reason = '';
+    logAction('unban', u.username);
+    return HttpResponse.json(adminUser(u));
+  }),
+
+  // ADM-07 : user ↔ admin. Pas soi-même, et il reste toujours au moins un admin.
+  http.post(`${API}/admin/users/:username/role`, async ({ params, request }) => {
+    await wait();
+    const no = denied() ?? self(String(params.username));
+    if (no) return no;
+    const u = getUser(String(params.username));
+    if (!u) return err(404, 'not_found', 'Ce compte n’existe pas.');
+    const { role } = (await request.json().catch(() => ({}))) as { role?: unknown };
+    if (role !== 'user' && role !== 'admin') return err(400, 'validation_error', 'Rôle inconnu.');
+    if (role === u.role) return HttpResponse.json(adminUser(u));
+    if (role === 'admin' && u.is_banned)
+      return err(409, 'user_banned', 'Débannissez d’abord ce compte.');
+    if (role === 'user' && admins().length <= 1)
+      return err(409, 'last_admin', 'Il doit toujours rester au moins un admin.');
+    u.role = role;
+    logAction(role === 'admin' ? 'promote' : 'demote', u.username);
+    return HttpResponse.json(adminUser(u));
+  }),
+
+  // ADM-05 : même cascade que ACC-09 (§4.2.1). Les réponses des autres restent.
+  http.delete(`${API}/admin/users/:username`, async ({ params, request }) => {
+    await wait();
+    const no = denied() ?? self(String(params.username));
+    if (no) return no;
+    const u = getUser(String(params.username));
+    if (!u) return err(404, 'not_found', 'Ce compte n’existe pas.');
+    if (u.role === 'admin')
+      return err(409, 'cannot_delete_admin', 'Rétrogradez d’abord ce compte pour le supprimer.');
+    const reason = await reasonOf(request);
+    if (reason.length > REASON_MAX) return tooLong();
+    const name = u.username;
+    for (const p of [...db.posts.values()].filter((p) => p.author === name)) {
+      const kept = [...db.posts.values()].some((r) => r.parent === p.id && r.author !== name);
+      // Un post qui a des réponses d'autres users reste comme trace, sans auteur ni contenu.
+      if (kept) Object.assign(p, { deleted: 'author', content: '', title: null, media: [] });
+      else db.posts.delete(p.id);
+    }
+    for (const map of [db.likes, db.reposts])
+      for (const k of [...map.keys()])
+        if (k.startsWith(`${name}:`) || !db.posts.has(Number(k.split(':')[1]))) map.delete(k);
+    for (const k of [...db.follows.keys()])
+      if (k.startsWith(`${name}>`) || k.endsWith(`>${name}`)) db.follows.delete(k);
+    db.users.delete(name);
+    logAction('delete_user', name, { reason });
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  // ADM-06 : supprimer n'importe quel post ; « Post supprimé par la modération », l'auteur est notifié.
+  http.delete(`${API}/admin/posts/:id`, async ({ params, request }) => {
+    await wait();
+    const no = denied();
+    if (no) return no;
+    const p = db.posts.get(Number(params.id));
+    if (!p || p.deleted) return err(404, 'not_found', 'Ce post n’existe pas.');
+    const reason = await reasonOf(request);
+    if (reason.length > REASON_MAX) return tooLong();
+    const author = p.author;
+    Object.assign(p, { deleted: 'moderation', content: '', title: null, media: [] });
+    for (const map of [db.likes, db.reposts])
+      for (const k of [...map.keys()]) if (k.endsWith(`:${p.id}`)) map.delete(k);
+    p.extra_likes = 0;
+    p.extra_reposts = 0;
+    logAction('delete_post', author, { reason, post: p.id });
+    return HttpResponse.json(serialize(viewer(), p));
   }),
 ];

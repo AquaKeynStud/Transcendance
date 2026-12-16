@@ -40,7 +40,12 @@ const LISTS = new Set(['feed', 'user-tab', 'replies']);
  */
 export function updatePost(qc: QueryClient, id: number, fn: (p: Post) => Post) {
   qc.setQueriesData<Pages>(
-    { predicate: (q) => LISTS.has(q.queryKey[0] as string) },
+    {
+      predicate: (q) =>
+        LISTS.has(q.queryKey[0] as string) ||
+        // Posts d'un compte dans sa fiche d'administration (ADM-02).
+        (q.queryKey[0] === 'admin' && q.queryKey[1] === 'user-posts'),
+    },
     (data) =>
       data && {
         ...data,

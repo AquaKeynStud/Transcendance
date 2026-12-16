@@ -65,7 +65,10 @@ export const handlers = [
     await wait();
     const v = viewer();
     const list = ['hugo', 'sami', 'camille', 'yanis', 'mehdi']
-      .map((u) => getUser(u)!)
+      .map(getUser)
+      // Un compte supprimé ou banni n'est pas suggéré (ADM-04, ADM-05).
+      .filter((u) => !!u && !u.is_banned)
+      .map((u) => u!)
       .filter((u) => !v || !rel(v, u.username))
       .slice(0, 3)
       .map((u) => summary(v, u));

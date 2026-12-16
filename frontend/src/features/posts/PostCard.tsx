@@ -5,6 +5,7 @@ import {
   MessageCircle,
   Pencil,
   Repeat2,
+  ShieldAlert,
   Trash2,
   Users,
   UserMinus,
@@ -28,6 +29,7 @@ import { MediaGrid } from '@/features/posts/MediaGrid';
 import { Linkified } from '@/features/posts/Linkified';
 import { useClamp } from '@/features/posts/useClamp';
 import { useComments } from '@/features/posts/comments-context';
+import { ModeratePostModal } from '@/features/admin/AdminActions';
 import { useFollowAction } from '@/features/social/useFollowAction';
 
 function Action({
@@ -124,6 +126,7 @@ export function PostCard({
   const followAction = useFollowAction();
   const [expanded, setExpanded] = useState(!!full);
   const [engagement, setEngagement] = useState<EngagementKind | null>(null);
+  const [moderating, setModerating] = useState(false);
   const article = useRef<HTMLElement>(null);
   const text = useRef<HTMLParagraphElement>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -198,6 +201,18 @@ export function PostCard({
                       ? `Annuler la demande à @${a.username}`
                       : `S’abonner à @${a.username}`,
                 onSelect: () => void followAction(a),
+              },
+            ]
+          : []),
+        // ADM-06 : un admin peut supprimer le post de n'importe qui.
+        ...(me?.role === 'admin'
+          ? [
+              '-' as const,
+              {
+                icon: ShieldAlert,
+                label: 'Supprimer (modération)',
+                danger: true,
+                onSelect: () => setModerating(true),
               },
             ]
           : []),
@@ -381,6 +396,7 @@ export function PostCard({
         onKind={setEngagement}
         onClose={() => setEngagement(null)}
       />
+      {moderating && <ModeratePostModal postId={post.id} onClose={() => setModerating(false)} />}
     </article>
   );
 }

@@ -10,6 +10,7 @@ import { ApiError } from '@/lib/api';
 import { dateTime, fmtCount, fullDate } from '@/lib/format';
 import { profileUrl } from '@/lib/urls';
 import { PostList } from '@/features/posts/PostList';
+import { AdminActions } from '@/features/admin/AdminActions';
 import {
   activity,
   nameOf,
@@ -128,6 +129,7 @@ export function AdminUserPage() {
       ) : (
         <>
           <Identity user={q.data} />
+          <AdminActions user={q.data} />
           <h2 className="relative px-5 pt-2 pb-3 text-post-title before:absolute before:inset-x-5 before:top-0 before:h-px before:bg-line max-sm:px-4">
             Posts et réponses
           </h2>
