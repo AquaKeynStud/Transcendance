@@ -25,6 +25,12 @@ type UserRow = {
   reposts_visibility: Visibility;
   /** Comptes hors de la maquette, pour avoir des compteurs réalistes. */
   extra: { followers: number; following: number; posts: number };
+  email: string;
+  role: 'user' | 'admin';
+  is_banned: boolean;
+  ban_reason: string;
+  /** Dernière activité (null : jamais connecté). */
+  last_seen: string | null;
 };
 
 type PostRow = {
@@ -68,6 +74,11 @@ function user(
     likes_visibility: 'public',
     reposts_visibility: 'public',
     extra: { followers: 0, following: 0, posts: 0 },
+    email: `${username.replace('_', '.')}@exemple.fr`,
+    role: 'user',
+    is_banned: false,
+    ban_reason: '',
+    last_seen: o.online ? ago(0) : ago(((id * 37) % 90) * H + id * 7),
     ...o,
   };
 }
@@ -85,6 +96,7 @@ export const db = {
         {
           is_private: true,
           online: true,
+          role: 'admin',
           created_at: '2026-09-12T10:00:00Z',
           extra: { followers: 0, following: 0, posts: 120 },
         },
@@ -96,6 +108,7 @@ export const db = {
         extra: { followers: 207, following: 55, posts: 337 },
       }),
       user(3, 'mehdi', 'Mehdi B.', 'Backend Django, pagination par curseur et café.', {
+        role: 'admin',
         likes_visibility: 'private',
         extra: { followers: 66, following: 39, posts: 85 },
       }),
@@ -127,6 +140,33 @@ export const db = {
       }),
       user(11, 'hugo', 'Hugo L.', 'Speedrun, Snake, et le plugin météo.', {
         extra: { followers: 19, following: 22, posts: 12 },
+      }),
+      // Compte banni (ADM-04) : son contenu n'est visible que par les admins (§3.3).
+      user(12, 'promo_deals', 'Bons plans 🔥', 'Les meilleures promos, lien en bio !!!', {
+        is_banned: true,
+        ban_reason: 'Spam : liens publicitaires publiés en boucle dans les réponses.',
+        created_at: '2026-12-01T10:00:00Z',
+        extra: { followers: 2, following: 340, posts: 61 },
+      }),
+      // Comptes en plus pour la liste de l'administration (ADM-01) : deux pages au moins.
+      user(13, 'lucas_m', 'Lucas M.', 'Rust le week-end.', { created_at: '2026-11-05T10:00:00Z' }),
+      user(14, 'emma', 'Emma', '', { created_at: '2026-11-08T10:00:00Z', is_private: true }),
+      user(15, 'arthur', 'Arthur P.', 'Plugins et iframes.', {
+        created_at: '2026-11-12T10:00:00Z',
+      }),
+      user(16, 'louise', 'Louise', 'Accessibilité avant tout.', {
+        created_at: '2026-11-20T10:00:00Z',
+      }),
+      user(17, 'adam_k', '', 'Pas de nom affiché, juste un username.', {
+        created_at: '2026-11-28T10:00:00Z',
+      }),
+      user(18, 'chloe', 'Chloé V.', 'Illustration et pixel art.', {
+        created_at: '2026-12-04T10:00:00Z',
+      }),
+      user(19, 'troll_42', 'Troll', 'Je dis ce que je veux.', {
+        is_banned: true,
+        ban_reason: 'Insultes répétées envers plusieurs membres.',
+        created_at: '2026-12-06T10:00:00Z',
       }),
     ].map((u) => [u.username, u]),
   ),
@@ -540,10 +580,30 @@ for (const [u, p, min] of [
 ] as const)
   db.reposts.set(`${u}:${p}`, ago(min));
 
+// Contenu d'un compte banni : masqué pour tous sauf les admins (§3.3).
+post(
+  80,
+  'promo_deals',
+  3 * D,
+  '-70 % sur tout le site, aujourd’hui seulement',
+  'Code PROMO70, lien en bio. Partagez à vos abonnés !!!',
+);
+reply(
+  81,
+  'promo_deals',
+  2 * D,
+  2,
+  'Super post ! Et sinon, -70 % avec le code PROMO70, lien en bio.',
+);
+
 // ---------------------------------------------------------------- Règles et sérialisation
 
 export const rel = (a: string, b: string) => db.follows.get(`${a}>${b}`);
 const accepted = (a: string, b: string) => rel(a, b) === 'accepted';
+
+/** Le viewer est-il admin ? Les admins voient tout, comptes privés et bannis compris (ADM-02, §3.3). */
+export const isAdmin = (viewer: string | null) =>
+  !!viewer && db.users.get(viewer)?.role === 'admin';
 
 export function getUser(username: string) {
   return db.users.get(username) ?? null;
@@ -551,6 +611,7 @@ export function getUser(username: string) {
 
 /** §3.1 : le viewer voit-il les posts, réponses, médias et listes de `owner` ? */
 export function canSeeContent(viewer: string | null, owner: UserRow) {
+  if (owner.is_banned) return isAdmin(viewer);
   return (
     !owner.is_private || viewer === owner.username || (!!viewer && accepted(viewer, owner.username))
   );
@@ -617,7 +678,7 @@ export function meProfile(): Me {
   return {
     ...profile(ME, u),
     email: db.email,
-    role: 'user',
+    role: u.role,
     pending_requests_count: pendingRequests().length,
   };
 }
@@ -727,7 +788,10 @@ export function followingFeed(viewer: string) {
 /** FEED-02 : posts récents des comptes publics. */
 export function exploreFeed(viewer: string | null) {
   return [...db.posts.values()]
-    .filter((p) => !p.parent && !p.deleted && !db.users.get(p.author)?.is_private)
+    .filter(
+      (p) =>
+        !p.parent && !p.deleted && !db.users.get(p.author)?.is_private && canSeePost(viewer, p),
+    )
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((p) => item(viewer, p));
 }
