@@ -48,6 +48,20 @@ type PostRow = {
   extra_reposts: number;
 };
 
+export type ModAction =
+  'ban' | 'unban' | 'delete_user' | 'delete_post' | 'edit_profile' | 'promote' | 'demote';
+
+/** Une ligne du journal de modération (ADM-08), comme `moderation.ModerationLog` du back. */
+export type ModLogRow = {
+  id: number;
+  admin: string | null;
+  action: ModAction;
+  target_username: string;
+  target_post: number | null;
+  reason: string;
+  created_at: string;
+};
+
 export const ME = 'aboumall';
 export const PASSWORD = 'transcendance';
 const now = Date.now();
@@ -202,6 +216,9 @@ export const db = {
   nextMediaId: 1000,
   /** Médias envoyés, pas encore attachés à un post. */
   uploads: new Map<number, Media>(),
+  /** Journal de modération, du plus récent au plus ancien. */
+  modLog: [] as ModLogRow[],
+  nextLogId: 1,
 };
 
 // ---------------------------------------------------------------- Posts de départ
