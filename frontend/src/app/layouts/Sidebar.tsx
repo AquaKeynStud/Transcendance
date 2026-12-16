@@ -146,9 +146,13 @@ export function Sidebar() {
       </nav>
       <div className="m-3 hidden h-px bg-line lg:block" />
       <nav aria-label="Navigation secondaire" className="hidden flex-col gap-0.5 sm:flex">
-        {(me ? secondary : secondary.slice(0, 1)).map((item) => (
-          <NavItem key={item.to} {...item} />
-        ))}
+        {secondary
+          .filter((i) =>
+            i.to === '/admin' ? me?.role === 'admin' : i.to === '/settings' ? !!me : true,
+          )
+          .map((item) => (
+            <NavItem key={item.to} {...item} />
+          ))}
         {me && (
           <button
             type="button"

@@ -21,6 +21,15 @@ export function dateTime(iso: string) {
   return `${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
 }
 
+/** « 12 septembre 2026 » */
+export function fullDate(iso: string) {
+  return new Date(iso).toLocaleDateString('fr-FR', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
 /** « septembre 2026 » (date d'inscription, ACC-01). */
 export function monthYear(iso: string) {
   return new Date(iso).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });

@@ -104,6 +104,14 @@ export type FeedItem = {
 /** Pagination par curseur (SPEC_TECH §3). */
 export type CursorPage<T> = { next: string | null; previous: string | null; results: T[] };
 
+/** Pagination par numéro de page, pour l'administration et la recherche (SPEC_TECH §3). */
+export type NumberedPage<T> = {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
+};
+
 export type FollowRequest = { user: UserSummary; created_at: string };
 
 /** Format d'erreur unique de l'API (SPEC_TECH §3). */

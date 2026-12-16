@@ -7,6 +7,7 @@ import {
   exploreFeed,
   followingFeed,
   getUser,
+  isAdmin,
   item,
   lists,
   ME,
@@ -19,6 +20,7 @@ import {
   serialize,
   summary,
 } from '@/mocks/db';
+import { adminHandlers } from '@/mocks/admin';
 import { authHandlers, viewer } from '@/mocks/auth';
 import { dmHandlers } from '@/mocks/dm';
 import { notificationHandlers } from '@/mocks/notifications';
@@ -51,6 +53,7 @@ export const handlers = [
   ...authHandlers,
   ...dmHandlers,
   ...notificationHandlers,
+  ...adminHandlers,
   http.get(`${API}/auth/csrf`, () => new HttpResponse(null, { status: 204 })),
   http.get(`${API}/auth/me`, async () => {
     await delay(150);
@@ -71,7 +74,9 @@ export const handlers = [
   http.get(`${API}/users/:username`, async ({ params }) => {
     await wait();
     const u = getUser(String(params.username));
-    return u ? HttpResponse.json(profile(viewer(), u)) : notFound();
+    // Compte banni : introuvable, sauf pour un admin (§3.3).
+    if (!u || (u.is_banned && !isAdmin(viewer()))) return notFound();
+    return HttpResponse.json(profile(viewer(), u));
   }),
   http.get(`${API}/users/:username/:tab`, async ({ params, request }) => {
     await wait();

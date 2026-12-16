@@ -76,10 +76,26 @@ export function PrivateBadge() {
   );
 }
 
-/** Tag : petite étiquette grise (« Ami », « Vous suit », « S8 »). */
-export function Tag({ children }: { children: ReactNode }) {
+/**
+ * Tag : petite étiquette (« Ami », « Vous suit », « S8 »). Grise par défaut ;
+ * `danger` (contour rouge) pour un compte banni, `strong` (plein) pour un rôle.
+ */
+export function Tag({
+  children,
+  tone = 'neutral',
+}: {
+  children: ReactNode;
+  tone?: 'neutral' | 'danger' | 'strong';
+}) {
   return (
-    <span className="inline-flex h-5 items-center rounded-[4px] bg-surface px-1.5 text-xs font-semibold text-text-2">
+    <span
+      className={cx(
+        'inline-flex h-5 items-center gap-1 rounded-[4px] px-1.5 text-xs font-semibold whitespace-nowrap',
+        tone === 'neutral' && 'bg-surface text-text-2',
+        tone === 'danger' && 'text-danger shadow-[inset_0_0_0_1px_var(--danger)]',
+        tone === 'strong' && 'bg-accent text-accent-ink',
+      )}
+    >
       {children}
     </span>
   );
