@@ -1,7 +1,9 @@
 import { createBrowserRouter, Navigate } from 'react-router';
-import { GuestOnly, RequireAuth } from '@/app/guards';
+import { GuestOnly, RequireAdmin, RequireAuth } from '@/app/guards';
 import { AuthLayout } from '@/app/layouts/AuthLayout';
 import { RootLayout, type RouteHandle } from '@/app/layouts/RootLayout';
+import { AdminUserPage } from '@/features/admin/AdminUserPage';
+import { AdminUsersPage } from '@/features/admin/AdminUsersPage';
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
@@ -109,18 +111,11 @@ export const router = createBrowserRouter([
           },
           {
             path: 'admin',
+            element: <RequireAdmin />,
             children: [
               { index: true, element: <Navigate to="users" replace /> },
-              {
-                path: 'users',
-                element: <Placeholder title="Administration · Users" spec="ADM-01" sprint="S7" />,
-              },
-              {
-                path: 'users/:username',
-                element: (
-                  <Placeholder title="Administration · Fiche user" spec="ADM-02 à 07" sprint="S7" />
-                ),
-              },
+              { path: 'users', element: <AdminUsersPage /> },
+              { path: 'users/:username', element: <AdminUserPage /> },
               {
                 path: 'log',
                 element: <Placeholder title="Journal de modération" spec="ADM-08" sprint="S7" />,
