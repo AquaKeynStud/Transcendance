@@ -199,3 +199,42 @@ export function useModeratePost() {
     onError: (e) => toast(e.message, { type: 'error' }),
   });
 }
+
+export type ModAction =
+  'ban' | 'unban' | 'delete_user' | 'delete_post' | 'edit_profile' | 'promote' | 'demote';
+
+/** Une ligne du journal de modération (ADM-08) : qui a fait quoi, sur qui, quand, avec quel motif. */
+export type LogEntry = {
+  id: number;
+  /** null si le compte de l'admin a été supprimé depuis. */
+  admin: { username: string; display_name: string; avatar: string | null } | null;
+  action: ModAction;
+  /** Gardé même si le compte a été supprimé (trace lisible). */
+  target_username: string;
+  target_exists: boolean;
+  target_post: { id: number; title: string | null } | null;
+  reason: string;
+  created_at: string;
+};
+
+export type LogFilters = {
+  /** Actions séparées par des virgules, '' pour toutes. */
+  action: string;
+  /** Username visé, '' pour tous. */
+  target: string;
+  page: number;
+};
+
+/** ADM-08 : journal de modération, du plus récent au plus ancien, filtré par action et par compte. */
+export function useModLog(f: LogFilters) {
+  const params = new URLSearchParams();
+  if (f.action) params.set('action', f.action);
+  if (f.target) params.set('target', f.target);
+  if (f.page > 1) params.set('page', String(f.page));
+  const query = params.toString();
+  return useQuery({
+    queryKey: [...adminKey, 'log', f],
+    queryFn: () => api<NumberedPage<LogEntry>>(`/admin/log${query ? `?${query}` : ''}`),
+    placeholderData: keepPreviousData,
+  });
+}

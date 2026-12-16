@@ -1,4 +1,4 @@
-import { ExternalLink, FileText, UserX } from 'lucide-react';
+import { ExternalLink, FileText, ScrollText, UserX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { Avatar } from '@/design-system/Avatar';
@@ -72,15 +72,24 @@ function Identity({ user }: { user: AdminUser }) {
         <Fact label="Abonnés">{fmtCount(user.follower_count)}</Fact>
         <Fact label="Abonnements">{fmtCount(user.following_count)}</Fact>
       </dl>
-      {!user.is_banned && (
+      <div className="flex flex-wrap gap-2">
+        {!user.is_banned && (
+          <Link
+            to={profileUrl(user.username)}
+            className={buttonClass({ variant: 'outline', size: 'sm' })}
+          >
+            <ExternalLink aria-hidden size={16} />
+            Voir le profil public
+          </Link>
+        )}
         <Link
-          to={profileUrl(user.username)}
-          className={buttonClass({ variant: 'outline', size: 'sm' }) + ' w-fit'}
+          to={`/admin/log?target=${user.username}`}
+          className={buttonClass({ variant: 'outline', size: 'sm' })}
         >
-          <ExternalLink aria-hidden size={16} />
-          Voir le profil public
+          <ScrollText aria-hidden size={16} />
+          Historique de modération
         </Link>
-      )}
+      </div>
     </section>
   );
 }
