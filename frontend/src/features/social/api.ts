@@ -97,6 +97,7 @@ export function refreshSocial(qc: QueryClient) {
     'suggestions',
     'me',
     'requests',
+    'search',
   ])
     void qc.invalidateQueries({ queryKey: [key] });
   void qc.invalidateQueries({ queryKey: ['feed', 'following'] });

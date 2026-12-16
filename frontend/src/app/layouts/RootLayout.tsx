@@ -1,5 +1,5 @@
 import { Search } from 'lucide-react';
-import { Form, Outlet, ScrollRestoration, useMatches } from 'react-router';
+import { Form, Outlet, ScrollRestoration, useLocation, useMatches } from 'react-router';
 import { LegalLinks } from '@/app/layouts/LegalLinks';
 import { Sidebar } from '@/app/layouts/Sidebar';
 import { cx } from '@/lib/cx';
@@ -39,6 +39,8 @@ function Rail({
   /** Commentaires ouverts : la colonne passe tout à droite (≥ 1500 px) ou leur laisse sa place. */
   comments: boolean;
 }) {
+  // La page de recherche a son propre champ.
+  const onSearch = useLocation().pathname === '/search';
   return (
     <aside
       aria-label="Colonne de droite"
@@ -47,21 +49,23 @@ function Rail({
         comments && 'lg:hidden 2xl:col-start-6 2xl:flex 2xl:pr-4',
       )}
     >
-      <Form action="/search" role="search" className="relative">
-        <Search
-          aria-hidden
-          size={18}
-          strokeWidth={1.8}
-          className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-text-3"
-        />
-        <input
-          type="search"
-          name="q"
-          aria-label="Rechercher"
-          placeholder="Rechercher"
-          className="h-11 w-full rounded-full border border-card-line bg-card pr-4 pl-11 text-post placeholder:text-text-3 focus:border-accent focus:outline-none"
-        />
-      </Form>
+      {!onSearch && (
+        <Form action="/search" role="search" className="relative">
+          <Search
+            aria-hidden
+            size={18}
+            strokeWidth={1.8}
+            className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-text-3"
+          />
+          <input
+            type="search"
+            name="q"
+            aria-label="Rechercher"
+            placeholder="Rechercher"
+            className="h-11 w-full rounded-full border border-card-line bg-card pr-4 pl-11 text-post placeholder:text-text-3 focus:border-accent focus:outline-none"
+          />
+        </Form>
+      )}
       {guest && <GuestTile />}
       {content === 'composer' && !guest && <QuickComposer />}
       {(content === 'suggestions' || content === undefined) && <Suggestions />}
