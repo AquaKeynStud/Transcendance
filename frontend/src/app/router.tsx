@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router';
 import { GuestOnly, RequireAdmin, RequireAuth } from '@/app/guards';
 import { AuthLayout } from '@/app/layouts/AuthLayout';
 import { RootLayout, type RouteHandle } from '@/app/layouts/RootLayout';
+import { AdminLogPage } from '@/features/admin/AdminLogPage';
 import { AdminUserPage } from '@/features/admin/AdminUserPage';
 import { AdminUsersPage } from '@/features/admin/AdminUsersPage';
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
@@ -116,10 +117,7 @@ export const router = createBrowserRouter([
               { index: true, element: <Navigate to="users" replace /> },
               { path: 'users', element: <AdminUsersPage /> },
               { path: 'users/:username', element: <AdminUserPage /> },
-              {
-                path: 'log',
-                element: <Placeholder title="Journal de modération" spec="ADM-08" sprint="S7" />,
-              },
+              { path: 'log', element: <AdminLogPage /> },
             ],
           },
         ],
