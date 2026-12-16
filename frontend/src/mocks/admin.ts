@@ -113,6 +113,63 @@ const tooLong = () =>
 
 const admins = () => [...db.users.values()].filter((u) => u.role === 'admin');
 
+// Journal de départ (ADM-08), cohérent avec les comptes et les posts des mocks.
+{
+  const now = Date.now();
+  const at = (min: number) => new Date(now - min * 60_000).toISOString();
+  const H = 60;
+  const D = 24 * H;
+  const seed: [number, string, ModAction, string, string, number | null][] = [
+    [5 * H, 'mehdi', 'delete_post', 'jade', 'Post publicitaire sans rapport avec le sujet.', 8],
+    [D + 3 * H, 'aboumall', 'ban', 'troll_42', 'Insultes répétées envers plusieurs membres.', null],
+    [D + 5 * H, 'mehdi', 'edit_profile', 'troll_42', 'Bio insultante.', null],
+    [2 * D, 'mehdi', 'unban', 'hugo', '', null],
+    [3 * D, 'aboumall', 'ban', 'hugo', 'Spam de liens vers son stream.', null],
+    [
+      3 * D + 2 * H,
+      'aboumall',
+      'ban',
+      'promo_deals',
+      'Spam : liens publicitaires publiés en boucle dans les réponses.',
+      null,
+    ],
+    [4 * D, 'aboumall', 'delete_user', 'cheap_followers', 'Compte de vente d’abonnés.', null],
+    [5 * D, 'mehdi', 'edit_profile', 'camille', 'Avatar inapproprié.', null],
+    [7 * D, 'aboumall', 'promote', 'mehdi', '', null],
+    [8 * D, 'aboumall', 'delete_user', 'bot_4271', 'Compte automatisé.', null],
+    [9 * D, 'aboumall', 'demote', 'theok', 'Fin de la période de test.', null],
+    [12 * D, 'aboumall', 'promote', 'theok', 'Période de test de la modération.', null],
+  ];
+  for (const [min, admin, action, target, reason, post] of seed)
+    db.modLog.push({
+      id: db.nextLogId++,
+      admin,
+      action,
+      target_username: target,
+      target_post: post,
+      reason,
+      created_at: at(min),
+    });
+}
+
+/** Une ligne du journal, au format de l'API. */
+function logEntry(r: (typeof db.modLog)[number]) {
+  const a = r.admin ? getUser(r.admin) : null;
+  const target = getUser(r.target_username);
+  const post = r.target_post ? db.posts.get(r.target_post) : null;
+  return {
+    id: r.id,
+    admin: a ? { username: a.username, display_name: a.display_name, avatar: a.avatar } : null,
+    action: r.action,
+    target_username: r.target_username,
+    /** false si le compte a été supprimé depuis : le username reste comme trace. */
+    target_exists: !!target,
+    target_post: r.target_post ? { id: r.target_post, title: post?.title ?? null } : null,
+    reason: r.reason,
+    created_at: r.created_at,
+  };
+}
+
 const fold = (s: string) =>
   s
     .normalize('NFD')
@@ -306,5 +363,23 @@ export const adminHandlers = [
     p.extra_reposts = 0;
     logAction('delete_post', author, { reason, post: p.id });
     return HttpResponse.json(serialize(viewer(), p));
+  }),
+
+  // ADM-08 : journal de modération, du plus récent au plus ancien ; filtre `action` (liste séparée par des virgules).
+  http.get(`${API}/admin/log`, async ({ request }) => {
+    await wait();
+    const no = denied();
+    if (no) return no;
+    const params = new URL(request.url).searchParams;
+    const actions = params.get('action')?.split(',').filter(Boolean) ?? [];
+    const target = params.get('target')?.toLowerCase();
+    const list = db.modLog
+      .filter(
+        (r) =>
+          (!actions.length || actions.includes(r.action)) &&
+          (!target || r.target_username.toLowerCase() === target),
+      )
+      .map(logEntry);
+    return numbered(request, list);
   }),
 ];
