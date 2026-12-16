@@ -8,7 +8,7 @@ import {
 } from '@tanstack/react-query';
 import { useToast } from '@/design-system/feedback';
 import { api, ApiError } from '@/lib/api';
-import type { CursorPage, FeedItem, Post, UserSummary } from '@/lib/types';
+import type { CursorPage, FeedItem, NumberedPage, Post, UserSummary } from '@/lib/types';
 
 export type FeedKind = 'following' | 'explore';
 export type ProfileTab = 'posts' | 'replies' | 'media' | 'likes' | 'reposts';
@@ -62,6 +62,10 @@ export function updatePost(qc: QueryClient, id: number, fn: (p: Post) => Post) {
           ),
         })),
       },
+  );
+  // Résultats de recherche : une page numérotée de posts (SEARCH-02).
+  qc.setQueriesData<NumberedPage<Post>>({ queryKey: ['search', 'posts'] }, (page) =>
+    page?.results ? { ...page, results: page.results.map((p) => (p.id === id ? fn(p) : p)) } : page,
   );
   qc.setQueryData<Post>(['post', id], (p) => p && fn(p));
   qc.setQueriesData<Post[]>({ queryKey: ['ancestors'] }, (list) =>

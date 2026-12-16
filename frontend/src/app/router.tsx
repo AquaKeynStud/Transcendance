@@ -21,6 +21,7 @@ import { ProfileSettings } from '@/features/settings/ProfileSettings';
 import { SettingsLayout } from '@/features/settings/SettingsLayout';
 import { ListsPage } from '@/features/social/ListsPage';
 import { RequestsPage } from '@/features/social/RequestsPage';
+import { SearchPage } from '@/features/search/SearchPage';
 import { DesignSystem } from '@/pages/DesignSystem';
 import { NotFound } from '@/pages/NotFound';
 import { Placeholder } from '@/pages/Placeholder';
@@ -60,6 +61,11 @@ export const router = createBrowserRouter([
         element: <PostPage />,
       },
       {
+        // Ouverte aux visiteurs : seulement le contenu public (VIS-02).
+        path: 'search',
+        element: <SearchPage />,
+      },
+      {
         path: 'u/:username',
         children: [
           { index: true, element: <ProfilePage key="posts" /> },
@@ -85,10 +91,6 @@ export const router = createBrowserRouter([
           {
             path: 'notifications',
             element: <NotificationsPage />,
-          },
-          {
-            path: 'search',
-            element: <Placeholder title="Recherche" spec="SEARCH-01 à 05" sprint="S7" />,
           },
           {
             path: 'settings',
