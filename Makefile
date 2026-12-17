@@ -19,6 +19,8 @@ all: up
 init-env:
 	@if [ ! -f .env ]; then \
 		cp .env.example .env; \
+		sed -i "s/^POSTGRES_PASSWORD=$$/POSTGRES_PASSWORD=$$(openssl rand -hex 24)/" .env; \
+		sed -i "s/^DJANGO_SECRET_KEY=$$/DJANGO_SECRET_KEY=$$(openssl rand -hex 48)/" .env; \
 		printf "$(YELLOW)⚠️  Fichier .env créé depuis .env.example$(RESET)\n"; \
 	fi
 
