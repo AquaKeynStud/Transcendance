@@ -1,3 +1,4 @@
+import pytest
 from django.http import Http404
 from rest_framework import serializers
 from rest_framework.response import Response
@@ -76,3 +77,13 @@ def test_conflict_keeps_its_fields():
             'fields': {'username': ['Taken.']},
         }
     }
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('slash', ['', '/'])
+def test_api_routes_accept_a_post_with_or_without_trailing_slash(api_client, make_user, slash):
+    make_user('alice')
+    response = api_client.post(
+        f'/api/v1/auth/login{slash}', {'login': 'alice', 'password': 'password123'}
+    )
+    assert response.status_code == 200

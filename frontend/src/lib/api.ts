@@ -38,6 +38,10 @@ export async function api<T>(path: string, { body, headers, ...init }: Options =
   const url = path.startsWith('http') || path.startsWith(PREFIX) ? path : PREFIX + path;
   const method = (init.method ?? 'GET').toUpperCase();
   const isForm = body instanceof FormData;
+  // Django ne pose le cookie CSRF que si on le demande : avant la première écriture.
+  if (method !== 'GET' && !csrfToken()) {
+    await fetch(`${PREFIX}/auth/csrf`, { credentials: 'include' });
+  }
   const res = await fetch(url, {
     ...init,
     method,
