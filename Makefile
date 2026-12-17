@@ -3,6 +3,7 @@
 NAME        := ft_transcendance
 
 COMPOSE     := docker compose
+COMPOSE_DEV := $(COMPOSE) -f docker-compose.yml -f docker-compose.dev.yml
 
 RESET       := \033[0m
 RED         := \033[1;31m
@@ -33,6 +34,16 @@ up: init-env
 	@printf "$(GREEN)🎍 • Starting $(NAME)...$(RESET)\n"
 	@$(COMPOSE) up -d --build
 	@printf "$(GREEN)-> Application is up and running! 🐉$(RESET)\n"
+
+dev: init-env
+	@$(COMPOSE) down
+	@$(COMPOSE_DEV) up -d --build backend frontend
+	@$(COMPOSE_DEV) exec backend python manage.py migrate --noinput
+	@$(COMPOSE_DEV) exec backend python manage.py seed
+	@printf "$(GREEN)-> Mode dev : http://localhost:3000 (API : http://localhost:8000)$(RESET)\n"
+
+test:
+	@$(COMPOSE_DEV) exec backend python -m pytest
 
 down:
 	@printf "$(YELLOW)🚧 • Stopping $(NAME)...$(RESET)\n"
@@ -78,4 +89,4 @@ env:
 		exit 1; \
 	fi
 
-.PHONY: all init-env build up down logs status re migrate shell-back shell-db clean fclean env
+.PHONY: all init-env build up dev test down logs status re migrate shell-back shell-db clean fclean env
