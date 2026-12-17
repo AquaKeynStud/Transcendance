@@ -32,7 +32,10 @@ services:
     container_name: transcendance_backend
     restart: unless-stopped
     env_file: .env
+    environment:
+      VAULT_ADDR: http://vault:8200
     volumes:
+      - approle:/vault/approle:ro
       - static_volume:/app/staticfiles
       - media_volume:/app/media
     expose:
@@ -42,9 +45,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      vault-init:
+        condition: service_healthy
     networks:
       - edge_net
       - internal_net
+      - vault_net
 
   database:
     image: postgres:15-alpine
@@ -53,9 +59,14 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # Écrit par vault-init : aucun mot de passe dans .env.
+      POSTGRES_PASSWORD_FILE: /run/db-secret/postgres_password
     volumes:
       - postgresqldata:/var/lib/postgresql/data
+      - db_secret:/run/db-secret:ro
+    depends_on:
+      vault-init:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 3s
@@ -76,8 +87,45 @@ services:
     networks:
       - internal_net
 
+  vault:
+    build: ./vault
+    container_name: transcendance_vault
+    restart: unless-stopped
+    command: server
+    environment:
+      SKIP_SETCAP: "true"
+    volumes:
+      - vault_data:/vault/file
+    networks:
+      - vault_net
+
+  # Initialise et déverrouille Vault (voir vault/init.sh).
+  vault-init:
+    build: ./vault
+    container_name: transcendance_vault_init
+    user: root
+    restart: unless-stopped
+    entrypoint: ["sh", "/usr/local/bin/vault-setup.sh"]
+    volumes:
+      - vault_keys:/vault/keys
+      - approle:/vault/approle
+      - db_secret:/vault/db
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    depends_on:
+      - vault
+    networks:
+      - vault_net
+
 volumes:
   postgresqldata:
+  vault_data:
+  vault_keys:
+  approle:
+  db_secret:
   static_volume:
   media_volume:
 
@@ -85,5 +133,8 @@ networks:
   edge_net:
     driver: bridge
   internal_net:
+    driver: bridge
+    internal: true
+  vault_net:
     driver: bridge
     internal: true

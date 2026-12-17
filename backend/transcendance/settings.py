@@ -15,6 +15,8 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
+from core.vault import load_secrets
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -31,7 +33,8 @@ def env_list(name, default=''):
     return [item.strip() for item in value.split(',') if item.strip()]
 
 
-# Secrets and environment-specific settings come from .env (TR3), never from the code.
+# Secrets come from Vault, other settings from .env (TR3), never from the code.
+load_secrets()
 DEBUG = env_bool('DJANGO_DEBUG', default=False)
 
 SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY')
