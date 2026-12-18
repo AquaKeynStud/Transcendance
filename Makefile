@@ -78,6 +78,15 @@ fclean:
 		printf "$(RED)-> Operation aborted 🐦‍🔥$(RESET)\n"; \
 	fi
 
+# Ajoute un secret dans Vault : `make secret NAME=EMAIL_HOST_PASSWORD` (la valeur est
+# demandée sans être affichée). À refaire après un `make clean`.
+secret:
+	@test -n "$(NAME)" || { echo "Usage : make secret NAME=NOM_DU_SECRET"; exit 1; }
+	@printf "Valeur de $(NAME) : "; stty -echo; read value; stty echo; echo; \
+	printf %s "$$value" | $(COMPOSE) exec -T vault-init sh -c \
+	'VAULT_ADDR=http://vault:8200 VAULT_TOKEN=$$(cat /vault/keys/root_token) vault kv patch secret/transcendance "$(NAME)=-" >/dev/null' \
+	&& $(COMPOSE) restart backend >/dev/null && echo "✅ $(NAME) enregistré dans Vault"
+
 env:
 	@if [ -f .env ]; then \
 		sed 's/=.*/=/' .env > .env.example; \
@@ -87,4 +96,4 @@ env:
 		exit 1; \
 	fi
 
-.PHONY: all init-env build up dev test down logs status re migrate shell-back shell-db clean fclean env
+.PHONY: all init-env build up dev test down logs status re migrate shell-back shell-db clean fclean secret env
