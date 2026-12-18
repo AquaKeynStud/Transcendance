@@ -1,57 +1,140 @@
 services:
-  database:
-    image: postgres:15-alpine
-    container_name: transcendance_db
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    volumes:
-      - postgresqldata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 2s
-      timeout: 3s
-      retries: 15
-
-  redis:
-    image: redis:7-alpine
-    container_name: transcendance_redis
+  nginx:
+    build: ./nginx
+    container_name: transcendance_nginx
+    restart: unless-stopped
     ports:
-      - "6379:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 2s
-      timeout: 3s
-      retries: 15
+      - "80:80"
+      - "443:443"
+    volumes:
+      - static_volume:/app/staticfiles:ro
+      - media_volume:/app/media:ro
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - edge_net
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_MSW: ${VITE_MSW:-off}
+    container_name: transcendance_frontend
+    restart: unless-stopped
+    expose:
+      - "80"
+    networks:
+      - edge_net
 
   backend:
     build: ./backend
     container_name: transcendance_backend
+    restart: unless-stopped
     env_file: .env
+    environment:
+      VAULT_ADDR: http://vault:8200
     volumes:
-      - ./backend:/app
-    ports:
-      - "8000:8000"
+      - approle:/vault/approle:ro
+      - static_volume:/app/staticfiles
+      - media_volume:/app/media
+    expose:
+      - "8000"
     depends_on:
       database:
         condition: service_healthy
       redis:
         condition: service_healthy
+      vault-init:
+        condition: service_healthy
+    networks:
+      - edge_net
+      - internal_net
+      - vault_net
 
-  frontend:
-    build: ./frontend
-    container_name: transcendance_frontend
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
+  database:
+    image: postgres:15-alpine
+    container_name: transcendance_db
+    restart: unless-stopped
     environment:
-      # Sans MSW (VITE_MSW=off), Vite envoie /api et /ws au backend.
-      API_PROXY_TARGET: http://backend:8000
-    ports:
-      - "3000:3000"
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      # Écrit par vault-init : aucun mot de passe dans .env.
+      POSTGRES_PASSWORD_FILE: /run/db-secret/postgres_password
+    volumes:
+      - postgresqldata:/var/lib/postgresql/data
+      - db_secret:/run/db-secret:ro
     depends_on:
-      - backend
+      vault-init:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    networks:
+      - internal_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: transcendance_redis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    networks:
+      - internal_net
+
+  vault:
+    build: ./vault
+    container_name: transcendance_vault
+    restart: unless-stopped
+    command: server
+    environment:
+      SKIP_SETCAP: "true"
+    volumes:
+      - vault_data:/vault/file
+    networks:
+      - vault_net
+
+  # Initialise et déverrouille Vault (voir vault/init.sh).
+  vault-init:
+    build: ./vault
+    container_name: transcendance_vault_init
+    user: root
+    restart: unless-stopped
+    entrypoint: ["sh", "/usr/local/bin/vault-setup.sh"]
+    volumes:
+      - vault_keys:/vault/keys
+      - approle:/vault/approle
+      - db_secret:/vault/db
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    depends_on:
+      - vault
+    networks:
+      - vault_net
 
 volumes:
   postgresqldata:
+  vault_data:
+  vault_keys:
+  approle:
+  db_secret:
+  static_volume:
+  media_volume:
+
+networks:
+  edge_net:
+    driver: bridge
+  internal_net:
+    driver: bridge
+    internal: true
+  vault_net:
+    driver: bridge
+    internal: true
