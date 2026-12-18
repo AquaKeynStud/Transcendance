@@ -34,6 +34,8 @@ services:
     env_file: .env
     environment:
       VAULT_ADDR: http://vault:8200
+      EMAIL_HOST: mailpit
+      EMAIL_PORT: "1025"
     volumes:
       - approle:/vault/approle:ro
       - static_volume:/app/staticfiles
@@ -51,6 +53,17 @@ services:
       - edge_net
       - internal_net
       - vault_net
+
+  # Boîte mail de test : reçoit tous les emails envoyés par le backend.
+  # Interface sur http://localhost:8025, accessible depuis cet ordinateur seulement.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    container_name: transcendance_mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+    networks:
+      - edge_net
 
   database:
     image: postgres:15-alpine
