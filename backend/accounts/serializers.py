@@ -4,7 +4,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from social.models import Follow
-from social.selectors import can_see_content, friends_of
+from social.selectors import can_see_activity, can_see_content, friends_of
 
 from .models import User, username_validator
 
@@ -100,6 +100,8 @@ class PublicProfileSerializer(RelationSerializer):
     following_count = serializers.IntegerField(read_only=True)
     friend_count = serializers.SerializerMethodField()
     can_see_content = serializers.SerializerMethodField()
+    can_see_likes = serializers.SerializerMethodField()
+    can_see_reposts = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -117,6 +119,8 @@ class PublicProfileSerializer(RelationSerializer):
             'relation',
             'follows_me',
             'can_see_content',
+            'can_see_likes',
+            'can_see_reposts',
         ]
         read_only_fields = fields
 
@@ -126,6 +130,14 @@ class PublicProfileSerializer(RelationSerializer):
     def get_can_see_content(self, user) -> bool:
         """False: the front shows "this account is private" instead of the tabs."""
         return can_see_content(self.context['viewer'], user)
+
+    def get_can_see_likes(self, user) -> bool:
+        """False: the "Likes" tab answers 403 (SPEC_FONC §3.2)."""
+        return can_see_activity(self.context['viewer'], user, user.likes_visibility)
+
+    def get_can_see_reposts(self, user) -> bool:
+        """False: the "Reposts" tab answers 403 (SPEC_FONC §3.2)."""
+        return can_see_activity(self.context['viewer'], user, user.reposts_visibility)
 
 
 class EmailChangeSerializer(serializers.Serializer):

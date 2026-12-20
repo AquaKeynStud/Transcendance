@@ -88,17 +88,10 @@ class PostSerializer(serializers.ModelSerializer):
 
 class FeedItemSerializer(serializers.Serializer):
     """
-    An entry of a feed or a profile tab. A repost will be another entry for the same
-    post, hence the `key`, unique in the list.
+    An entry of a feed or a profile tab (a `posts.feeds.FeedItem`): a post, or a
+    repost of it ("X reposted"). `key` is unique in the list.
     """
 
-    key = serializers.SerializerMethodField()
-    post = PostSerializer(source='*', read_only=True)
-    reposted_by = serializers.SerializerMethodField()
-
-    def get_key(self, post) -> str:
-        return f'p{post.pk}'
-
-    @extend_schema_field(UserSummarySerializer(allow_null=True))
-    def get_reposted_by(self, post):
-        return None  # Always null until reposts are in the feeds (REPOST-02).
+    key = serializers.CharField(read_only=True)
+    post = PostSerializer(read_only=True)
+    reposted_by = UserSummarySerializer(read_only=True, allow_null=True)

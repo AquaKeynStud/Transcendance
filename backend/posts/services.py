@@ -4,7 +4,14 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import exceptions
 
-from .models import Post
+from .models import Like, Post, Repost
+
+
+class PrivatePost(exceptions.PermissionDenied):
+    """403: a post of a private account can't be reposted (REPOST-03)."""
+
+    default_code = 'private_post'
+    default_detail = 'Posts of a private account cannot be reposted.'
 
 
 def create_post(author, *, title, content=''):
@@ -46,6 +53,67 @@ def delete_post(user, post_id):
     post.mentions.all().delete()
     post.likes.all().delete()
     post.reposts.all().delete()
+    return post
+
+
+# --- Likes and reposts (SPEC_FONC §4.6, §4.7) ----------------------------------
+# Liking twice changes nothing, as following twice: a double click is not an error.
+# Creating the Like or Repost row is enough to notify the author: `realtime` listens
+# to it and applies the rule of LIKE-04 / REPOST-05.
+
+
+@transaction.atomic
+def like(user, post_id):
+    """LIKE-01: on a post the user can see, and not deleted."""
+    post = _get_post_to_act_on(user, post_id)
+    Like.objects.get_or_create(user=user, post=post)
+
+
+def unlike(user, post_id):
+    """LIKE-01. Does nothing if the post wasn't liked."""
+    post = _get_visible_post(user, post_id)
+    Like.objects.filter(user=user, post=post).delete()
+
+
+@transaction.atomic
+def repost(user, post_id):
+    """REPOST-01, never for a post of a private account (REPOST-03), even one's own."""
+    post = _get_post_to_act_on(user, post_id)
+    if post.author.is_private:
+        raise PrivatePost()
+    Repost.objects.get_or_create(user=user, post=post)
+
+
+def unrepost(user, post_id):
+    """REPOST-01. Does nothing if the post wasn't reposted."""
+    post = _get_visible_post(user, post_id)
+    Repost.objects.filter(user=user, post=post).delete()
+
+
+def _get_visible_post(user, post_id):
+    post = Post.objects.visible_to(user).filter(pk=post_id).first()
+    if post is None:
+        raise exceptions.NotFound()
+    return post
+
+
+def _get_post_to_act_on(user, post_id):
+    """
+    The post, alive, locked until the end of the transaction: a like can't be added
+    to a post being deleted, whose likes are wiped (GR7). 404 if hidden or deleted.
+
+    `no_key`: several users can like the same post at the same time without waiting.
+    """
+    post = (
+        Post.objects.visible_to(user)
+        .alive()
+        .select_related('author')
+        .select_for_update(of=('self',), no_key=True)
+        .filter(pk=post_id)
+        .first()
+    )
+    if post is None:
+        raise exceptions.NotFound()
     return post
 
 

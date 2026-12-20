@@ -6,7 +6,7 @@ Every function returns a queryset or a boolean and changes nothing; the writes a
 in `social.services`. `viewer` is `request.user`, so it can be an anonymous visitor.
 """
 
-from django.db.models import CharField, Exists, OuterRef, Subquery, Value
+from django.db.models import CharField, Exists, OuterRef, Q, Subquery, Value
 from django.shortcuts import get_object_or_404
 from rest_framework import exceptions
 
@@ -15,6 +15,13 @@ from accounts.models import User
 from .models import Follow
 
 ACCEPTED, PENDING = Follow.Status.ACCEPTED, Follow.Status.PENDING
+
+
+class HiddenActivity(exceptions.PermissionDenied):
+    """403: the account hides its likes or its reposts from the viewer (SPEC_FONC §3.2)."""
+
+    default_code = 'hidden_by_owner'
+    default_detail = 'This account hides this list.'
 
 
 class PrivateAccount(exceptions.PermissionDenied):
@@ -70,6 +77,38 @@ def get_content_owner(viewer, username):
     if not can_see_content(viewer, owner):
         raise PrivateAccount()
     return owner
+
+
+# --- Likes and reposts of an account (SPEC_FONC §3.2) ------------------------
+# `visibility` is the owner's `likes_visibility` or `reposts_visibility`. The setting
+# is read at display time, so it applies to old likes and reposts too. On top of it,
+# the activity of a private account is part of its content: only its followers see it.
+
+
+def can_see_activity(viewer, owner, visibility):
+    """May `viewer` know what `owner` liked (or reposted)?"""
+    if viewer.is_authenticated and viewer.pk == owner.pk:
+        return True
+    if visibility == User.Visibility.PRIVATE:
+        return False
+    if visibility == User.Visibility.PUBLIC and not owner.is_private:
+        return True
+    if not viewer.is_authenticated:
+        return False
+    return Follow.objects.filter(follower=viewer, followed=owner, status=ACCEPTED).exists()
+
+
+def activity_visible_to(viewer, field):
+    """
+    `can_see_activity()` as a filter on users, for the lists of a post ("liked by").
+    `field` is 'likes_visibility' or 'reposts_visibility'.
+    """
+    public = Q(is_private=False, **{field: User.Visibility.PUBLIC})
+    if not viewer.is_authenticated:
+        return public
+    followed = Follow.objects.filter(follower=viewer, status=ACCEPTED).values('followed')
+    shared = [User.Visibility.PUBLIC, User.Visibility.FOLLOWERS]
+    return public | Q(pk=viewer.pk) | Q(pk__in=followed, **{f'{field}__in': shared})
 
 
 # --- Lists (SOC-03, SOC-06) ---------------------------------------------------

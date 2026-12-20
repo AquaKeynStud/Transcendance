@@ -1,3 +1,4 @@
+from django.db.models import OuterRef, Subquery
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -6,10 +7,20 @@ from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticate
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from social.selectors import get_content_owner
+from accounts.models import User
+from core.pagination import CursorPagination
+from social.selectors import (
+    HiddenActivity,
+    activity_visible_to,
+    can_see_activity,
+    get_content_owner,
+    visible_users,
+    with_relation,
+)
+from social.serializers import UserSummarySerializer
 
-from . import services
-from .models import Post
+from . import feeds, services
+from .models import Like, Post
 from .serializers import FeedItemSerializer, PostSerializer, PostWriteSerializer
 
 
@@ -68,9 +79,15 @@ class PostListView(ListAPIView):
     def get_queryset(self):
         return self.get_posts(self.request.user).for_display(self.request.user)
 
-    def get_serializer_context(self):
-        # Without `request`, DRF gives relative avatar URLs, as in the rest of the API.
-        return {}
+    def to_item(self, post):
+        return feeds.FeedItem(post)
+
+    def list(self, request, *args, **kwargs):
+        page = self.paginate_queryset(self.get_queryset())
+        items = [self.to_item(post) for post in page]
+        # No `request` in the context: DRF would give absolute avatar URLs, and the
+        # rest of the API gives relative ones.
+        return self.get_paginated_response(FeedItemSerializer(items, many=True).data)
 
 
 class ExploreFeedView(PostListView):
@@ -82,13 +99,19 @@ class ExploreFeedView(PostListView):
         return Post.objects.explore_feed(viewer)
 
 
-class FollowingFeedView(PostListView):
-    """Posts of the accounts I follow, and mine (FEED-01)."""
+class FollowingFeedView(ListAPIView):
+    """Posts and reposts of the accounts I follow, and mine (FEED-01, REPOST-02)."""
 
     permission_classes = [IsAuthenticated]
+    queryset = Post.objects.none()  # only read by the OpenAPI generator
+    serializer_class = FeedItemSerializer
+    pagination_class = feeds.MergedCursorPagination
 
-    def get_posts(self, viewer):
-        return Post.objects.following_feed(viewer)
+    def list(self, request, *args, **kwargs):
+        posts, reposts = feeds.following_feed(request.user)
+        rows = self.paginator.paginate(request, posts, reposts)
+        items = feeds.load_items(request.user, rows)
+        return self.paginator.get_paginated_response(FeedItemSerializer(items, many=True).data)
 
 
 class UserPostsView(PostListView):
@@ -106,3 +129,143 @@ class UserRepliesView(UserPostsView):
     """The "Replies" tab of a profile (ACC-02)."""
 
     is_reply = True
+
+
+# --- Likes and reposts (SPEC_FONC §4.6, §4.7) ----------------------------------
+
+
+class ActivityPagination(CursorPagination):
+    """Lists sorted by the date of the like or of the repost, newest first."""
+
+    ordering = '-acted_at'
+
+
+class LikeView(APIView):
+    """Like or unlike a post. Both answer with the post and its new counters."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=None, responses={200: PostSerializer})
+    def post(self, request, post_id):
+        """Like a post (LIKE-01). 404 if it is hidden or deleted."""
+        services.like(request.user, post_id)
+        return Response(post_data(request.user, post_id))
+
+    @extend_schema(request=None, responses={200: PostSerializer})
+    def delete(self, request, post_id):
+        """Remove my like (LIKE-01)."""
+        services.unlike(request.user, post_id)
+        return Response(post_data(request.user, post_id))
+
+
+class RepostView(APIView):
+    """Repost or cancel a repost. Both answer with the post and its new counters."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=None, responses={200: PostSerializer})
+    def post(self, request, post_id):
+        """Repost a post (REPOST-01). 403 `private_post` if its author is private (REPOST-03)."""
+        services.repost(request.user, post_id)
+        return Response(post_data(request.user, post_id))
+
+    @extend_schema(request=None, responses={200: PostSerializer})
+    def delete(self, request, post_id):
+        """Cancel my repost (REPOST-01)."""
+        services.unrepost(request.user, post_id)
+        return Response(post_data(request.user, post_id))
+
+
+class PostActorsView(ListAPIView):
+    """
+    Accounts that liked (or reposted) a post, filtered by their settings (SPEC_FONC
+    §3.2). The counter of the post counts everyone; this list may be shorter.
+    """
+
+    permission_classes = [AllowAny]
+    queryset = User.objects.none()  # only read by the OpenAPI generator
+    serializer_class = UserSummarySerializer
+    pagination_class = ActivityPagination
+    visibility_field = None
+
+    def get_rows(self, viewer, post):
+        """Like or Repost rows of the post."""
+        raise NotImplementedError
+
+    def get_queryset(self):
+        viewer = self.request.user
+        post = get_object_or_404(Post.objects.visible_to(viewer), pk=self.kwargs['post_id'])
+        rows = self.get_rows(viewer, post).filter(user=OuterRef('pk'))
+        users = (
+            visible_users(viewer)
+            .filter(activity_visible_to(viewer, self.visibility_field))
+            .annotate(acted_at=Subquery(rows.values('created_at')))
+            .filter(acted_at__isnull=False)
+        )
+        return with_relation(users, viewer)
+
+    def get_serializer_context(self):
+        return {}  # relative avatar URLs, as in the rest of the API
+
+
+class PostLikersView(PostActorsView):
+    """Accounts that liked this post (LIKE-02)."""
+
+    visibility_field = 'likes_visibility'
+
+    def get_rows(self, viewer, post):
+        return Like.objects.filter(post=post)
+
+
+class PostRepostersView(PostActorsView):
+    """Accounts that reposted this post (REPOST-02)."""
+
+    visibility_field = 'reposts_visibility'
+
+    def get_rows(self, viewer, post):
+        return feeds.visible_reposts(viewer).filter(post=post)
+
+
+class UserLikesView(PostListView):
+    """
+    The "Likes" tab of a profile (LIKE-03), by date of the like. 403 `hidden_by_owner`
+    if the account hides its likes from me.
+    """
+
+    permission_classes = [AllowAny]
+    pagination_class = ActivityPagination
+
+    def get_posts(self, viewer):
+        owner = get_content_owner(viewer, self.kwargs['username'])
+        if not can_see_activity(viewer, owner, owner.likes_visibility):
+            raise HiddenActivity()
+        likes = Like.objects.filter(user=owner, post=OuterRef('pk'))
+        return (
+            Post.objects.visible_to(viewer)
+            .alive()
+            .annotate(acted_at=Subquery(likes.values('created_at')))
+            .filter(acted_at__isnull=False)
+        )
+
+
+class UserRepostsView(PostListView):
+    """
+    The "Reposts" tab of a profile (REPOST-02), by date of the repost. 403
+    `hidden_by_owner` if the account hides its reposts from me.
+    """
+
+    permission_classes = [AllowAny]
+    pagination_class = ActivityPagination
+
+    def get_posts(self, viewer):
+        owner = get_content_owner(viewer, self.kwargs['username'])
+        if not can_see_activity(viewer, owner, owner.reposts_visibility):
+            raise HiddenActivity()
+        self.owner = with_relation(User.objects.filter(pk=owner.pk), viewer).get()
+        reposts = feeds.visible_reposts(viewer).filter(user=owner, post=OuterRef('pk'))
+        return Post.objects.annotate(acted_at=Subquery(reposts.values('created_at'))).filter(
+            acted_at__isnull=False
+        )
+
+    def to_item(self, post):
+        return feeds.FeedItem(post, reposted_by=self.owner)
