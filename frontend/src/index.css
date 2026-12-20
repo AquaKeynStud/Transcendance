@@ -1,0 +1,38 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import './design-system/tokens.css';
+
+@layer base {
+  body {
+    @apply bg-bg font-sans text-[15px] leading-[1.4] text-text antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-extrabold tracking-[-0.01em];
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+  code {
+    @apply rounded-[4px] border border-line bg-surface px-[5px] py-px font-mono text-[0.88em];
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--link) 35%, transparent);
+  }
+  * {
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+}
+
+/* §4.4 : tout le mouvement est coupé si l'user le demande. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

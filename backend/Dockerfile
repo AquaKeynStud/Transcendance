@@ -1,19 +1,33 @@
-FROM python:3.12-slim
+# --- ÉTAPE 1 : Base commune ---
+FROM python:3.12-slim AS base
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
-    # Header files for the PostgreSQL client library (libpq)
     libpq-dev \
-    # Clear the apt cache to keep the Docker image small and clean
     && rm -rf /var/lib/apt/lists/*
 
-# Dev image: also installs the test and lint tools (pytest, ruff)
-COPY requirements.txt requirements-dev.txt ./
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# --- ÉTAPE 2 : Développement & CI (avec pytest et ruff) ---
+FROM base AS dev
+
+COPY requirements-dev.txt .
 RUN pip install --no-cache-dir -r requirements-dev.txt
 
 COPY . .
-
-# Start Django's built-in web server on 0.0.0.0 so other containers can reach it
 CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+
+# --- ÉTAPE 3 : Production (étape par défaut) ---
+FROM base AS prod
+
+COPY . .
+RUN chmod +x /app/entrypoint.sh
+
+EXPOSE 8000
+ENTRYPOINT ["/app/entrypoint.sh"]

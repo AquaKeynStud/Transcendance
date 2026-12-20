@@ -15,6 +15,8 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
+from core.vault import load_secrets
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -31,7 +33,8 @@ def env_list(name, default=''):
     return [item.strip() for item in value.split(',') if item.strip()]
 
 
-# Secrets and environment-specific settings come from .env (TR3), never from the code.
+# Secrets come from Vault, other settings from .env (TR3), never from the code.
+load_secrets()
 DEBUG = env_bool('DJANGO_DEBUG', default=False)
 
 SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY')
@@ -47,6 +50,10 @@ ALLOWED_HOSTS = env_list('DJANGO_ALLOWED_HOSTS', default='localhost,127.0.0.1' i
 # Application definition
 
 INSTALLED_APPS = [
+    # ASGI server override
+    'daphne',
+    'channels',
+    # Django core apps
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -61,6 +68,7 @@ INSTALLED_APPS = [
     'social',
     'posts',
     'moderation',
+    'realtime',
 ]
 
 # Must be set before the very first migration: changing it later is painful.
@@ -69,6 +77,7 @@ AUTH_USER_MODEL = 'accounts.User'
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'core.middleware.OptionalApiSlashMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -94,7 +103,7 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = 'transcendance.wsgi.application'
-
+ASGI_APPLICATION = 'transcendance.asgi.application'
 
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
@@ -187,6 +196,8 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 # Uploaded files (avatars, post media). Served by nginx after an access check (SPEC_TECH §6).
 MEDIA_URL = 'media/'
@@ -197,6 +208,18 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# --- REALTIME ---
+# Redis carries the Channels layer (messages between workers) and the online presence.
+REDIS_URL = os.environ.get('REDIS_URL') or 'redis://redis:6379/0'
+
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels_redis.core.RedisChannelLayer',
+        'CONFIG': {
+            'hosts': [REDIS_URL],
+        },
+    },
+}
 
 # --- CACHE ---
 # Holds the anti-bruteforce counters. In-process memory for now, which is enough
