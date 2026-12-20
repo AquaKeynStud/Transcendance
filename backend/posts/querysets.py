@@ -36,7 +36,7 @@ class PostQuerySet(QuerySet):
         return self.visible_to(viewer).alive().filter(is_reply=False, author__is_private=False)
 
     def following_feed(self, viewer):
-        """Posts of the viewer and of the accounts they follow (FEED-01), without reposts yet."""
+        """Posts of the viewer and of the accounts they follow (FEED-01), reposts apart."""
         return (
             self.visible_to(viewer)
             .alive()
