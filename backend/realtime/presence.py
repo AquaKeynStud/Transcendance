@@ -24,8 +24,10 @@ import redis.asyncio as aioredis
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 from django.utils import timezone
 
+from messaging.models import Conversation
 from social.models import Follow
 
 from .events import EventType, send_to_users_async
@@ -159,13 +161,27 @@ async def get_friend_ids(user_id: int) -> list[int]:
     return await sync_to_async(get_friend_ids_sync, thread_sensitive=True)(user_id)
 
 
+def get_dm_partner_ids_sync(user_id: int) -> list[int]:
+    """Correspondants d'une conversation acceptée qui contient au moins un message."""
+    pairs = (
+        Conversation.objects.filter(
+            Q(user_a_id=user_id) | Q(user_b_id=user_id),
+            status=Conversation.Status.ACCEPTED,
+            messages__isnull=False,
+        )
+        .values_list('user_a_id', 'user_b_id')
+        .distinct()
+    )
+    return [b if a == user_id else a for a, b in pairs]
+
+
+def get_presence_audience_sync(user_id: int) -> list[int]:
+    """Users autorisés à voir le statut de `user_id` : amis et correspondants (ACC-07, DM-05)."""
+    return sorted({*get_friend_ids_sync(user_id), *get_dm_partner_ids_sync(user_id)})
+
+
 async def get_presence_audience(user_id: int) -> list[int]:
-    """
-    Users autorisés à voir le statut en ligne de `user_id` (ACC-07) : ses amis.
-    TODO(DM) : ajouter les correspondants des conversations privées quand le
-    modèle Conversation existera.
-    """
-    return await get_friend_ids(user_id)
+    return await sync_to_async(get_presence_audience_sync, thread_sensitive=True)(user_id)
 
 
 async def get_online_friend_ids(user_id: int) -> list[int]:

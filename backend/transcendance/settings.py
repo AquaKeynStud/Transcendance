@@ -68,6 +68,7 @@ INSTALLED_APPS = [
     'social',
     'posts',
     'moderation',
+    'messaging',
     'realtime',
 ]
 
