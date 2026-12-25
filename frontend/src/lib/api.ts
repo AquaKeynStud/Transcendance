@@ -32,32 +32,6 @@ function csrfToken() {
   return document.cookie.match(/(?:^|; )csrftoken=([^;]*)/)?.[1] ?? '';
 }
 
-let csrfRequest: Promise<unknown> | null = null;
-
-/**
- * Le back vérifie le jeton CSRF même pour un visiteur (connexion, inscription) : sans cookie
- * `csrftoken`, on le demande une fois à `GET /auth/csrf/` avant la première écriture.
- */
-async function ensureCsrf() {
-  if (csrfToken()) return;
-  csrfRequest ??= fetch(`${PREFIX}/auth/csrf/`, { credentials: 'include' }).catch(() => {
-    csrfRequest = null;
-  });
-  await csrfRequest;
-}
-
-/**
- * Les routes du back finissent par `/` (SPEC_TECH §3 : `/users/{username}/`) : Django ne redirige
- * pas un POST vers l'adresse avec la barre. Les URL complètes (curseurs `next`) restent telles quelles.
- */
-function apiUrl(path: string) {
-  if (path.startsWith('http')) return path;
-  const full = path.startsWith(PREFIX) ? path : PREFIX + path;
-  const [route = '', query] = full.split('?');
-  const withSlash = route.endsWith('/') ? route : `${route}/`;
-  return query === undefined ? withSlash : `${withSlash}?${query}`;
-}
-
 type Options = Omit<RequestInit, 'body'> & { body?: unknown };
 
 /**
@@ -65,10 +39,14 @@ type Options = Omit<RequestInit, 'body'> & { body?: unknown };
  * sur les écritures, erreurs converties en ApiError. Accepte un chemin ou une URL complète (curseurs `next`).
  */
 export async function api<T>(path: string, { body, headers, ...init }: Options = {}): Promise<T> {
+  const url = path.startsWith('http') || path.startsWith(PREFIX) ? path : PREFIX + path;
   const method = (init.method ?? 'GET').toUpperCase();
   const isForm = body instanceof FormData;
-  if (method !== 'GET') await ensureCsrf();
-  const res = await fetch(apiUrl(path), {
+  // Django ne pose le cookie CSRF que si on le demande : avant la première écriture.
+  if (method !== 'GET' && !csrfToken()) {
+    await fetch(`${PREFIX}/auth/csrf`, { credentials: 'include' });
+  }
+  const res = await fetch(url, {
     ...init,
     method,
     credentials: 'include',
@@ -91,16 +69,15 @@ export async function api<T>(path: string, { body, headers, ...init }: Options =
  * Envoi d'un fichier avec la progression (MEDIA-05). fetch ne donne pas la progression de l'envoi,
  * d'où XMLHttpRequest.
  */
-export async function upload<T>(
+export function upload<T>(
   path: string,
   form: FormData,
   onProgress: (percent: number) => void,
   signal?: AbortSignal,
 ): Promise<T> {
-  await ensureCsrf();
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', apiUrl(path));
+    xhr.open('POST', PREFIX + path);
     xhr.withCredentials = true;
     xhr.setRequestHeader('X-CSRFToken', csrfToken());
     xhr.setRequestHeader('Accept', 'application/json');
@@ -115,14 +92,7 @@ export async function upload<T>(
         // réponse vide
       }
       if (xhr.status >= 200 && xhr.status < 300) resolve(data as T);
-      else
-        reject(
-          new ApiError(
-            xhr.status,
-            data as ApiErrorBody | null,
-            xhr.getResponseHeader('Retry-After'),
-          ),
-        );
+      else reject(new ApiError(xhr.status, data as ApiErrorBody | null));
     };
     xhr.onerror = () => reject(new ApiError(0, null));
     signal?.addEventListener('abort', () => xhr.abort());
