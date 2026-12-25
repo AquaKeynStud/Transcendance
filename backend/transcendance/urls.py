@@ -9,6 +9,8 @@ from core.views import HealthView
 api_v1_patterns = [
     path('health/', HealthView.as_view(), name='health'),
     path('', include('accounts.urls')),
+    path('', include('social.urls')),
+    path('', include('posts.urls')),
     path('', include('messaging.urls')),
     path('', include('notifications.urls')),
 ]
