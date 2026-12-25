@@ -11,6 +11,8 @@ api_v1_patterns = [
     path('', include('accounts.urls')),
     path('', include('social.urls')),
     path('', include('posts.urls')),
+    path('', include('messaging.urls')),
+    path('', include('notifications.urls')),
 ]
 
 urlpatterns = [
