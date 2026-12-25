@@ -7,6 +7,8 @@ from django.db import transaction
 from rest_framework import exceptions
 
 from accounts.models import User
+from realtime import handlers
+from realtime.events import run_on_commit
 
 from .models import Follow
 
@@ -47,6 +49,13 @@ def accept_request(owner, follower):
     )
     if not updated:
         raise exceptions.NotFound('This follow request no longer exists.')
+
+    follow_id = (
+        Follow.objects.filter(follower=follower, followed=owner)
+        .values_list('pk', flat=True)
+        .first()
+    )
+    run_on_commit(handlers.follow_accepted, follow_id)
 
 
 def reject_request(owner, follower):
