@@ -1,0 +1,30 @@
+# Mode dev (`make dev`) : code monté dans les conteneurs, rechargement automatique,
+# pytest et données de test. S'ajoute à docker-compose.yml, ne le remplace pas.
+services:
+  backend:
+    build:
+      target: dev
+    command: sh -c "python manage.py migrate --noinput && exec python manage.py runserver 0.0.0.0:8000"
+    # La version prod définit un entrypoint : on le neutralise.
+    entrypoint: []
+    environment:
+      DJANGO_DEBUG: "1"
+      # Le proxy de Vite appelle le backend sous le nom `backend`.
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,backend
+      DJANGO_CSRF_TRUSTED_ORIGINS: http://localhost:3000
+    volumes:
+      - ./backend:/app
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      target: dev
+    environment:
+      API_PROXY_TARGET: http://backend:8000
+      VITE_MSW: ${DEV_MSW:-off}
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports:
+      - "3000:3000"

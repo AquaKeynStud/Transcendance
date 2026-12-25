@@ -267,11 +267,38 @@ Les notifications liées à un post supprimé (ou à un compte supprimé) n'appa
 }
 ```
 
-# 8. À venir
+# 8. Messages privés (`dm.*`)
+
+### `dm.message`
+
+- **Sens**: Serveur -> Client
+- **Déclencheur**: un message est envoyé (`POST /api/v1/conversations/<id>/messages`).
+- **Destinataires**: les connexions de l'expéditeur et du destinataire. Pour une demande de message, l'expéditeur seulement.
+- **Exemple**:
+```json
+{
+  "type": "dm.message",
+  "data": {
+    "id": 31,
+    "conversation_id": 4,
+    "sender": "alice",
+    "content": "Salut !",
+    "created_at": "2026-12-17T09:30:00Z",
+    "read_at": null
+  }
+}
+```
+
+### `dm.request`
+
+- **Sens**: Serveur -> Client
+- **Déclencheur**: un message arrive dans une conversation en demande (§4.8).
+- **Destinataires**: le destinataire de la demande.
+- **Données**: les mêmes que `dm.message`.
+
+# 9. À venir
 
 | Type | Sens | Dépend de |
 |---|---|---|
-| `dm.message` | Serveur -> Client | modèles `Conversation` / `Message` (DM-01) |
-| `dm.request` | Serveur -> Client | règle des demandes de message (DM-03) |
 | `dm.typing` | Client -> Serveur puis Serveur -> Client | DM-06 (Could) |
 | `dm.read` | Serveur -> Client | accusés de lecture, DM-06 (Could) |

@@ -3,19 +3,13 @@
 NAME        := ft_transcendance
 
 COMPOSE     := docker compose
-REMOVE		:= rm -rf
+COMPOSE_DEV := $(COMPOSE) -f docker-compose.yml -f docker-compose.dev.yml
 
-RESET       := \e[0m
-RED         := \e[1;31m
-BLUE        := \e[1;36m
-GREEN       := \e[1;32m
-YELLOW      := \e[1;33m
-
-BUILD_DEPS	:=	backend/Dockerfile			\
-				frontend/Dockerfile			\
-				frontend/package.json		\
-				frontend/package-lock.json	\
-				backend/requirements.txt
+RESET       := \033[0m
+RED         := \033[1;31m
+BLUE        := \033[1;36m
+GREEN       := \033[1;32m
+YELLOW      := \033[1;33m
 
 MAKEFLAGS   += --no-print-directory
 
@@ -23,25 +17,34 @@ MAKEFLAGS   += --no-print-directory
 
 all: up
 
-build: $(BUILD_DEPS)
-	@echo "$(BLUE)🎐 • Building $(NAME)...$(RESET)"
+init-env:
+	@if [ ! -f .env ]; then \
+		cp .env.example .env; \
+		printf "$(YELLOW)⚠️  Fichier .env créé depuis .env.example$(RESET)\n"; \
+	fi
+
+build: init-env
+	@printf "$(BLUE)🎐 • Building $(NAME)...$(RESET)\n"
 	@$(COMPOSE) build
-	@echo "$(BLUE)-> Build completed! ⛲️$(RESET)"
+	@printf "$(BLUE)-> Build completed! ⛲️$(RESET)\n"
 
-up:
-	@echo "$(GREEN)🎍 • Starting $(NAME)...$(RESET)"
-	@$(COMPOSE) up -d
-	@echo "$(GREEN)-> Application is up and running! 🐉$(RESET)"
+up: init-env
+	@printf "$(GREEN)🎍 • Starting $(NAME)...$(RESET)\n"
+	@$(COMPOSE) up -d --build
+	@printf "$(GREEN)-> Application is up and running! 🐉$(RESET)\n"
 
-backend:
-	@echo "$(GREEN)🎍 • Starting $(NAME) (backend only)...$(RESET)"
-	@docker compose up -d --build database backend redis
-	@docker compose exec backend python manage.py migrate
-	@docker compose exec backend python manage.py seed
-	@echo "$(GREEN)-> Application is up and running! 🐉$(RESET)"
+dev: init-env
+	@$(COMPOSE) down
+	@$(COMPOSE_DEV) up -d --build backend frontend
+	@$(COMPOSE_DEV) exec backend python manage.py migrate --noinput
+	@$(COMPOSE_DEV) exec backend python manage.py seed
+	@printf "$(GREEN)-> Mode dev : http://localhost:3000 (API : http://localhost:8000)$(RESET)\n"
+
+test:
+	@$(COMPOSE_DEV) exec backend python -m pytest
 
 down:
-	@echo "$(YELLOW)🚧 • Stopping $(NAME)...$(RESET)"
+	@printf "$(YELLOW)🚧 • Stopping $(NAME)...$(RESET)\n"
 	@$(COMPOSE) down
 
 logs:
@@ -52,18 +55,27 @@ status:
 
 re: down up
 
+migrate:
+	@$(COMPOSE) exec backend python manage.py migrate
+
+shell-back:
+	@$(COMPOSE) exec backend /bin/sh
+
+shell-db:
+	@$(COMPOSE) exec database sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+
 clean:
-	@echo "$(YELLOW)🔥 • Cleaning containers and local volumes...$(RESET)"
+	@printf "$(YELLOW)🔥 • Cleaning containers and local volumes...$(RESET)\n"
 	@$(COMPOSE) down -v --rmi local
 
 fclean:
-	@printf "⚠️ Êtes-vous sûr de vouloir tout supprimer (conteneurs, volumes, images) ? [y/N] "; \
+	@printf "⚠️  Êtes-vous sûr de vouloir tout supprimer (conteneurs, volumes, images) ? [y/N] "; \
 	read choice; \
 	if [ "$$choice" = "y" ] || [ "$$choice" = "Y" ]; then \
-		docker compose down -v --rmi local --remove-orphans; \
-		printf "\033[1;31m-> Full cleanup completed 🧨\033[0m\n"; \
+		$(COMPOSE) down -v --rmi local --remove-orphans; \
+		printf "$(RED)-> Full cleanup completed 🧨$(RESET)\n"; \
 	else \
-		printf "\033[1;31m-> Operation aborted 🐦‍🔥\033[0m\n"; \
+		printf "$(RED)-> Operation aborted 🐦‍🔥$(RESET)\n"; \
 	fi
 
 env:
@@ -75,4 +87,4 @@ env:
 		exit 1; \
 	fi
 
-.PHONY: all build up backend down logs status re clean fclean env
+.PHONY: all init-env build up dev test down logs status re migrate shell-back shell-db clean fclean env

@@ -39,6 +39,10 @@ class EventType:
     NOTIF_NEW = 'notif.new'
     NOTIF_READ = 'notif.read'
 
+    # Messages privés (DM-01, DM-03)
+    DM_MESSAGE = 'dm.message'
+    DM_REQUEST = 'dm.request'
+
     # Fil d'actualité (FEED-03)
     FEED_NEW_POSTS = 'feed.new_posts'
 
